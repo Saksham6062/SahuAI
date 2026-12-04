@@ -14893,7 +14893,7 @@ function _searchEl(key, name) { return document.getElementById(name + '-' + key)
 
 /** v15: the AI Overview for a search - generated on every search, not on expand.
  *  Nemotron 3.5 Super first, Inkling 2 Small as the fallback. */
-async function _searchAiAnswer(query, key) {
+async function _searchAiAnswer(query, key, attach) {
     const FAST_ENG = ['wikipedia', 'tinyfish', 'youtube', 'keenable'];
     const FAST_LIM = { wikipedia: 20, tinyfish: 5, youtube: 10, keenable: 40 };
     let sources = [];
@@ -14911,16 +14911,35 @@ async function _searchAiAnswer(query, key) {
         '3. Bold the key terms. No preamble, no "based on the search results", no closing offer to help.\n' +
         '4. If the sources do not cover something, say so plainly instead of guessing.\n' +
         '5. Keep it under 220 words.\n' +
-        '6. If the user attached an image or a file, answer about THAT first and say what you can see in it.';
+        '6. If the user attached an image or a file, answer about THAT first and say what you can see in it.\n' +
+        '7. You can see the earlier messages of this conversation - use them; never claim you cannot see an attachment that is present.';
 
-    // v17: attachments reach the overview too (search mode used to drop them)
+    // v18: the attachment is snapshotted when the search starts (sendMessage
+    // clears it as soon as the card search returns, which used to leave the
+    // overview with no image at all)
+    const _att = attach || {};
     let ask = 'Question: ' + query + '\n\nSources:\n' + (ctx || '(no sources)');
-    const _fileTxt = state.uploadedFileContent;
-    if (_fileTxt) ask += '\n\n[ATTACHED FILE]\n' + String(_fileTxt).slice(0, 20000) + '\n[END ATTACHED FILE]';
-    const _img = state.uploadedImageBase64;
-    const userMsg = _img
-        ? { role: 'user', content: [ { type: 'text', text: ask }, { type: 'image_url', image_url: { url: _img } } ] }
+    if (_att.fileTxt) ask += '\n\n[ATTACHED FILE' + (_att.fileName ? ': ' + _att.fileName : '') + ']\n' +
+        String(_att.fileTxt).slice(0, 20000) + '\n[END ATTACHED FILE]';
+    if (_att.img) ask += '\n\n[The user attached an image with this message - look at it and answer about it.]';
+    const userMsg = _att.img
+        ? { role: 'user', content: [ { type: 'text', text: ask }, { type: 'image_url', image_url: { url: _att.img } } ] }
         : { role: 'user', content: ask };
+
+    // v18: memory - the overview sees the earlier turns of this chat, so
+    // "I sent you a file" refers to the file that was actually sent
+    let hist = [];
+    try {
+        const _all = Array.isArray(state.messages) ? state.messages : [];
+        const _prior = _all.slice(0, Math.max(0, _all.length - 1)).slice(-10);
+        hist = _prior.map(m => {
+            // search-mode replies carry their text in aiAnswer, not content
+            let txt = String(m.content || '');
+            if (!txt.trim() && m.aiAnswer) txt = '[your earlier overview] ' + String(m.aiAnswer).slice(0, 1500);
+            if (!txt.trim() && Array.isArray(m.searchResults)) txt = '[search results were shown for this question]';
+            return { role: m.role === 'assistant' ? 'assistant' : 'user', content: txt.slice(0, 4000) };
+        }).filter(m => m.content && m.content.trim());
+    } catch (e) { hist = []; }
 
     // stream the overview into this bubble's bar
     let _lastPaint = 0;
@@ -14942,6 +14961,7 @@ async function _searchAiAnswer(query, key) {
         try {
             const r = await callModelWithFallback(m.provider, m.modelId, [
                 { role: 'system', content: sys },
+                ...hist,
                 userMsg
             ], 0, onTok);
             const text = String((r && r.content) || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
@@ -15008,6 +15028,13 @@ async function runSearchEngineMode(query, container, chatId) {
         container.scrollTop = container.scrollHeight;
     }
 
+    // snapshot BEFORE any await: sendMessage clears the attachment as soon as
+    // the card search returns, so reading it later gave the model nothing
+    const _attachSnap = {
+        img: state.uploadedImageBase64 || null,
+        fileTxt: state.uploadedFileContent || null,
+        fileName: (state.uploadedFile && state.uploadedFile.name) || null
+    };
     const seen = new Set();
     const st = { key: key, query: query, seen: seen, results: [], round: 0, busy: false, tab: 'all',
                  aiExpanded: false, aiText: '', aiModel: '', aiSources: [], aiTimedOut: false };
@@ -15016,7 +15043,7 @@ async function runSearchEngineMode(query, container, chatId) {
     _liveSearchKey = key;
 
     // the overview is written in parallel with the card search
-    const aiPromise = _searchAiAnswer(query, key).then(res => {
+    const aiPromise = _searchAiAnswer(query, key, _attachSnap).then(res => {
         const s2 = _searchStates[key];
         if (!s2) return res;
         s2.aiText = res.text;

@@ -6274,7 +6274,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <input type="file" id="cameraInput" class="hidden" accept="image/*" capture="environment" onchange="handleFileUpload(event)">
                                 <input type="file" id="imageInput" class="hidden" multiple accept="image/*,.heic,.heif" onchange="handleFileUpload(event)">
                                 <input type="file" id="docInput" class="hidden" multiple accept=".txt,.pdf,.doc,.docx,.md,.json,.csv,.js,.py,.html,.css,.xml" onchange="handleFileUpload(event)">
-                                <input type="file" id="videoInput" class="hidden" accept="video/*" onchange="handleVideoUpload(event)">
+                                <input type="file" id="videoInput" class="hidden" multiple accept="video/*" onchange="handleVideoUpload(event)">
                                 
                                 <!-- Spacer -->
                                 <div style="flex:1"></div>
@@ -9470,9 +9470,30 @@ function triggerVideoUpload() {
  * delivered to models as real image parts (v15: no vision gating)
  */
 async function handleVideoUpload(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    await _sahuAttachVideo(file);
+    // v26 (adapted): MULTIPLE videos - each one extracts its own keyframes and
+    // joins the attachment list, so a message can carry several clips
+    const _vids = Array.from(event.target.files || []);
+    if (!_vids.length) return;
+    for (const file of _vids) {
+        if ((state.attachments || []).length >= SAHU_MAX_ATTACHMENTS) {
+            showToast('Attachment limit reached - 30 files max per message', 'error');
+            break;
+        }
+        try {
+            await _sahuAttachVideo(file);
+            _sahuQueueAttachment({
+                name: file.name,
+                size: file.size,
+                kind: 'video',
+                mime: file.type,
+                base64: null,
+                text: state.uploadedFileContent || null,
+                frames: state.uploadedVideoFrames || null
+            });
+        } catch (e) { showToast('Could not read ' + file.name, 'error'); }
+    }
+    _sahuSyncLegacyAttachment();
+    renderAttachmentChips();
     updateDynamicButton();
     event.target.value = '';
 }
@@ -13329,7 +13350,12 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
     // v15: VISION GATING REMOVED - ANY model gets the attached image / video
     // keyframes as real image parts. No vision list, no eye badge, no gate:
     // every model TRIES to see the upload; if it can, it can.
-    const _vidFrames = (state.uploadedVideoFrames && state.uploadedVideoFrames.length) ? state.uploadedVideoFrames.slice(0, 4) : null;
+    const _vidFrames = (function () {
+        const fs = [];
+        (state.attachments || []).forEach(a => { if (a.frames && a.frames.length) fs.push(...a.frames); });
+        if (!fs.length && state.uploadedVideoFrames && state.uploadedVideoFrames.length) fs.push(...state.uploadedVideoFrames);
+        return fs.length ? fs.slice(0, 4) : null;
+    })();
     const _attImgs = _sahuAttachmentImages();
     if (state.uploadedImageBase64 || _attImgs.length || _vidFrames) {
         // Inject image into the last user message using multimodal content format

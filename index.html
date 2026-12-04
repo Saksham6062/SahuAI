@@ -6216,10 +6216,10 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                      accept lists (wildcards like image/* make Android show
                                      the mixed "Photos/Videos/Files" action chooser instead
                                      of opening the dedicated picker) -->
-                                <input type="file" id="fileInput" class="hidden" accept=".txt,.pdf,.doc,.docx,.md,.json,.csv,.js,.py,.html,.css,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.wav,.mp3,.webm,.mp4" onchange="handleFileUpload(event)">
+                                <input type="file" id="fileInput" class="hidden" multiple accept=".txt,.pdf,.doc,.docx,.md,.json,.csv,.js,.py,.html,.css,.png,.jpg,.jpeg,.gif,.webp,.svg,.bmp,.wav,.mp3,.webm,.mp4" onchange="handleFileUpload(event)">
                                 <input type="file" id="cameraInput" class="hidden" accept="image/*" capture="environment" onchange="handleFileUpload(event)">
-                                <input type="file" id="imageInput" class="hidden" accept="image/*,.heic,.heif" onchange="handleFileUpload(event)">
-                                <input type="file" id="docInput" class="hidden" accept=".txt,.pdf,.doc,.docx,.md,.json,.csv,.js,.py,.html,.css,.xml" onchange="handleFileUpload(event)">
+                                <input type="file" id="imageInput" class="hidden" multiple accept="image/*,.heic,.heif" onchange="handleFileUpload(event)">
+                                <input type="file" id="docInput" class="hidden" multiple accept=".txt,.pdf,.doc,.docx,.md,.json,.csv,.js,.py,.html,.css,.xml" onchange="handleFileUpload(event)">
                                 <input type="file" id="videoInput" class="hidden" accept="video/*" onchange="handleVideoUpload(event)">
                                 
                                 <!-- Spacer -->
@@ -10382,10 +10382,87 @@ function triggerDocUpload() {
  * Handle file upload
  * @param {Event} event - Change event
  */
+// ---- v20 (adapted): MULTI-FILE attachments, up to 30, chat AND search ----
+state.attachments = state.attachments || [];
+const SAHU_MAX_ATTACHMENTS = 30;
+
+function _sahuQueueAttachment(att) {
+    try {
+        if (!state.attachments) state.attachments = [];
+        if (state.attachments.length >= SAHU_MAX_ATTACHMENTS) {
+            showToast('Attachment limit reached - 30 files max per message', 'error');
+            return false;
+        }
+        // picking the same file twice is a silent no-op
+        if (state.attachments.some(a => a.name === att.name && a.size === att.size)) return true;
+        state.attachments.push(att);
+        return true;
+    } catch (e) { return false; }
+}
+
+/** keep the old single-file fields pointed at the FIRST attachment, so every
+ *  older code path (vision injection, pool, search mode) keeps working */
+function _sahuSyncLegacyAttachment() {
+    const first = (state.attachments || [])[0] || null;
+    state.uploadedFile = first ? { name: first.name, size: first.size || 0, type: first.mime || '' } : null;
+    state.uploadedFileContent = first ? (first.text || null) : null;
+    state.uploadedImageBase64 = first ? (first.base64 || null) : null;
+    state.uploadedImageMimeType = first ? (first.mime || null) : null;
+    state.uploadedVideoFrames = (first && first.frames && first.frames.length) ? first.frames : null;
+}
+
+function removeAttachment(idx) {
+    try {
+        state.attachments.splice(idx, 1);
+        _sahuSyncLegacyAttachment();
+    } catch (e) {}
+    renderAttachmentChips();
+}
+window.removeAttachment = removeAttachment;
+
+function renderAttachmentChips() {
+    const list = state.attachments || [];
+    const previews = document.querySelectorAll('[id="fileUploadPreview"]');
+    if (!previews.length) return;
+    const ICONS = { image: 'fa-image', pdf: 'fa-file-pdf', video: 'fa-film', audio: 'fa-file-audio', text: 'fa-file-lines', binary: 'fa-file' };
+    const html = list.length ? list.map((a, i) => `
+        <div class="file-preview-card">
+            <div class="file-preview-icon">${(a.kind === 'image' && a.base64) ? `<img src="${a.base64}" class="w-10 h-10 object-cover rounded">` : `<i class="fas ${ICONS[a.kind] || 'fa-file'}"></i>`}</div>
+            <div class="file-preview-info">
+                <div class="file-preview-name">${escapeHtml(a.name || 'file')}</div>
+                <div class="file-preview-size">${formatBytes(a.size || 0)}${a.kind === 'video' && a.frames && a.frames.length ? ' - ' + a.frames.length + ' keyframes' : ''}</div>
+            </div>
+            <div class="file-preview-remove" onclick="removeAttachment(${i})">
+                <i class="fas fa-times text-[var(--text-secondary)]"></i>
+            </div>
+        </div>`).join('') + `<div style="font-size:10px;color:var(--text-muted);padding:0.15rem 0.25rem;">${list.length}/30 files - all of them travel with the next message</div>`
+        : '';
+    previews.forEach(function (preview) {
+        preview.innerHTML = html;
+        if (list.length) preview.classList.add('show');
+        else preview.classList.remove('show');
+    });
+}
+window.renderAttachmentChips = renderAttachmentChips;
+
+function _sahuAttachmentTextBlock() {
+    const t = (state.attachments || []).map(a => a.text).filter(Boolean).join('\n\n---\n\n') || state.uploadedFileContent || '';
+    return t ? '\n\n[ATTACHED FILE CONTENT]:\n' + t + '\n[END FILE CONTENT]\nAnalyze this file context if relevant.' : '';
+}
+
+function _sahuAttachmentImages() {
+    return (state.attachments || []).filter(a => a.base64).slice(0, 8);
+}
+
 async function handleFileUpload(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    
+    // v20: MULTI-FILE - every picked file joins the attachment list (30 max)
+    const _files = Array.from(event.target.files || []);
+    if (!_files.length) return;
+    for (const file of _files) {
+    if ((state.attachments || []).length >= SAHU_MAX_ATTACHMENTS) {
+        showToast('Attachment limit reached - 30 files max per message', 'error');
+        break;
+    }
     try {
         const isImage = file.type.startsWith('image/');
         const isPDF = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
@@ -10467,6 +10544,21 @@ async function handleFileUpload(event) {
             state.uploadedFileContent = text ? text.substring(0, 50000) : '[BINARY FILE: ' + file.name + ']';
         }
         
+        // v20: record this file in the attachment list (all of them travel)
+        if (!isVideo) {
+            _sahuQueueAttachment({
+                name: file.name,
+                size: file.size,
+                kind: isImage ? 'image' : isPDF ? 'pdf' : isAudio ? 'audio' : 'text',
+                mime: file.type,
+                base64: isImage || isPDF ? state.uploadedImageBase64 : null,
+                text: isImage ? null : state.uploadedFileContent,
+                frames: null
+            });
+            _sahuSyncLegacyAttachment();
+            renderAttachmentChips();
+        }
+
         const preview = document.getElementById('fileUploadPreview');
         if (preview && !isVideo) {
             const icon = isImage ? 'fa-image' : isPDF ? 'fa-file-pdf' : isAudio ? 'fa-file-audio' : 'fa-file';
@@ -10490,12 +10582,17 @@ async function handleFileUpload(event) {
     } catch (e) {
         showToast('Failed to read file', 'error');
     }
+    }  // end for-each file
+    _sahuSyncLegacyAttachment();
+    renderAttachmentChips();
+    try { event.target.value = ''; } catch (e) {}
 }
 
 /**
  * Remove uploaded file
  */
 function removeFile() {
+    state.attachments = [];
     state.uploadedFile = null;
     state.uploadedFileContent = null;
     state.uploadedImageBase64 = null;
@@ -13022,7 +13119,10 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
     }
     
     // File attachment handling
-    if (state.uploadedFileContent) {
+    // v20: every attached file's text, not just the first
+    const _attText = (typeof _sahuAttachmentTextBlock === 'function') ? _sahuAttachmentTextBlock() : '';
+    if (_attText) sysPrompt += _attText;
+    else if (state.uploadedFileContent) {
         sysPrompt += `\n\n[ATTACHED FILE CONTENT]:\n${state.uploadedFileContent}\n[END FILE CONTENT]\nAnalyze this file context if relevant.`;
     }
     
@@ -13031,13 +13131,15 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
     // keyframes as real image parts. No vision list, no eye badge, no gate:
     // every model TRIES to see the upload; if it can, it can.
     const _vidFrames = (state.uploadedVideoFrames && state.uploadedVideoFrames.length) ? state.uploadedVideoFrames.slice(0, 4) : null;
-    if (state.uploadedImageBase64 || _vidFrames) {
+    const _attImgs = _sahuAttachmentImages();
+    if (state.uploadedImageBase64 || _attImgs.length || _vidFrames) {
         // Inject image into the last user message using multimodal content format
         const lastMsg = finalMessages[finalMessages.length - 1];
         if (lastMsg && lastMsg.role === 'user') {
             const textContent = typeof lastMsg.content === 'string' ? lastMsg.content : lastMsg.content;
             const parts = [{ type: 'text', text: String(textContent || 'Please analyze this.') + (_vidFrames ? '\n\n[VIDEO KEYFRAMES: ' + _vidFrames.length + ' evenly spaced frames from the attached video, in chronological order]' : '') }];
-            if (state.uploadedImageBase64) parts.push({ type: 'image_url', image_url: { url: state.uploadedImageBase64 } });
+            if (_attImgs.length) { _attImgs.forEach(a => parts.push({ type: 'image_url', image_url: { url: a.base64 } })); }
+            else if (state.uploadedImageBase64) parts.push({ type: 'image_url', image_url: { url: state.uploadedImageBase64 } });
             if (_vidFrames) _vidFrames.forEach(function (fr) { parts.push({ type: 'image_url', image_url: { url: fr } }); });
             lastMsg.content = parts;
         }
@@ -14736,6 +14838,8 @@ async function sendMessage() {
         }
     } finally {
         state.isProcessing = false;
+        // v20: attachments were snapshotted by every consumer - clear them all
+        try { if (Array.isArray(state.attachments) && state.attachments.length) { state.attachments = []; renderAttachmentChips(); } } catch (e) {}
         try { sahuTimerStop(); } catch (e) {}
         updateDynamicButton();
         // Now safe to clear file data - models have already processed it
@@ -14920,11 +15024,14 @@ async function _searchAiAnswer(query, key, attach) {
     // overview with no image at all)
     const _att = attach || {};
     let ask = 'Question: ' + query + '\n\nSources:\n' + (ctx || '(no sources)');
-    if (_att.fileTxt) ask += '\n\n[ATTACHED FILE' + (_att.fileName ? ': ' + _att.fileName : '') + ']\n' +
-        String(_att.fileTxt).slice(0, 20000) + '\n[END ATTACHED FILE]';
-    if (_att.img) ask += '\n\n[The user attached an image with this message - look at it and answer about it.]';
-    const userMsg = _att.img
-        ? { role: 'user', content: [ { type: 'text', text: ask }, { type: 'image_url', image_url: { url: _att.img } } ] }
+    const _allTxt = _att.allText || _att.fileTxt || '';
+    const _names = (_att.names && _att.names.length) ? _att.names.join(', ') : (_att.fileName || '');
+    if (_allTxt) ask += '\n\n[ATTACHED FILES' + (_names ? ': ' + _names : '') + ']\n' +
+        String(_allTxt).slice(0, 20000) + '\n[END ATTACHED FILES]';
+    const _imgs = (_att.imgs && _att.imgs.length) ? _att.imgs : (_att.img ? [_att.img] : []);
+    if (_imgs.length) ask += '\n\n[The user attached ' + _imgs.length + ' image(s) with this message - look at them and answer about them.]';
+    const userMsg = _imgs.length
+        ? { role: 'user', content: [ { type: 'text', text: ask } ].concat(_imgs.map(u => ({ type: 'image_url', image_url: { url: u } }))) }
         : { role: 'user', content: ask };
 
     // v18: memory - the overview sees the earlier turns of this chat, so
@@ -15035,7 +15142,10 @@ async function runSearchEngineMode(query, container, chatId) {
     // the card search returns, so reading it later gave the model nothing
     const _attachSnap = {
         img: state.uploadedImageBase64 || null,
+        imgs: (state.attachments || []).filter(a => a.base64).slice(0, 8).map(a => a.base64),
         fileTxt: state.uploadedFileContent || null,
+        allText: (state.attachments || []).map(a => a.text).filter(Boolean).join('\n\n---\n\n'),
+        names: (state.attachments || []).map(a => a.name),
         fileName: (state.uploadedFile && state.uploadedFile.name) || null
     };
     const seen = new Set();

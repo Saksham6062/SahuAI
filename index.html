@@ -953,15 +953,27 @@
            Discover - the picture touches both screen edges, the text stays
            inset. Above 640px it keeps the comfortable card width. */
         @media (max-width: 640px) {
-            /* v24: a 10px breathing gap on each side - the picture no longer
-               touches the screen edge, but still fills nearly the whole width */
+            /* v25: Chrome-Discover geometry - full-width RECTANGULAR rows, no
+               card box, hairline divider between stories, and the picture
+               inset 14px with rounded corners */
             #discoveryFeed.discovery-grid {
-                width: calc(100vw - 20px); max-width: calc(100vw - 20px);
-                margin-left: calc(50% - 50vw + 10px); margin-right: calc(50% - 50vw + 10px);
+                width: 100vw; max-width: 100vw;
+                margin-left: calc(50% - 50vw); margin-right: calc(50% - 50vw);
+                gap: 0;
             }
             #discoveryFeed .discovery-card.disc-big {
-                border-radius: 14px; border-left: 0; border-right: 0;
+                border-radius: 0; border: 0; background: transparent;
+                padding: 0; border-top: 1px solid var(--border);
             }
+            #discoveryFeed .discovery-card.disc-big:first-child { border-top: 0; }
+            #discoveryFeed .disc-big .disc-thumb {
+                border-radius: 12px; margin: 12px 14px 0;
+                width: calc(100% - 28px); aspect-ratio: 16 / 9;
+            }
+            #discoveryFeed .disc-big .disc-thumb.disc-nothumb { display: none; }
+            #discoveryFeed .disc-big > .discovery-title { margin: 0.7rem 14px 0.35rem; }
+            #discoveryFeed .disc-big > .discovery-snippet { margin: 0 14px 0.55rem; }
+            #discoveryFeed .disc-big > .discovery-source { margin: 0 14px 0.95rem; }
         }
 
         .discovery-title { font-size: 0.85rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.25rem;

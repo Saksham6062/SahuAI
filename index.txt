@@ -11706,20 +11706,35 @@ async function searchWeb(query, enginesOverride, engineLimits, forceEngines) {
                     return { ok: res.ok, status: res.status, json: _mcpJson(text), sessionId: sid };
                 };
                 try {
-                    // 1. handshake
-                    const init = await _post({
-                        jsonrpc: '2.0', id: 1, method: 'initialize',
-                        params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'manthan', version: '10.0' } }
-                    });
-                    const sid = init.sessionId;
-                    try {
-                        await _post({ jsonrpc: '2.0', method: 'notifications/initialized' }, sid);
-                    } catch (e) {}
-                    // 2. search
-                    const out = await _post({
-                        jsonrpc: '2.0', id: 2, method: 'tools/call',
+                    // v26 (adapted): the MCP session is REUSED for 20 minutes.
+                    // Re-running initialize + initialized on every search cost
+                    // three sequential round trips, which blew the per-engine
+                    // deadline on mobile and made Exa look broken.
+                    const _handshake = async () => {
+                        const init = await _post({
+                            jsonrpc: '2.0', id: 1, method: 'initialize',
+                            params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'manthan', version: '15' } }
+                        });
+                        window._sahuExaSession = { id: init.sessionId, at: Date.now() };
+                        // the initialized notification has no body - fire and forget
+                        _post({ jsonrpc: '2.0', method: 'notifications/initialized' }, init.sessionId).catch(() => {});
+                        return init.sessionId;
+                    };
+                    const _call = (sid, id) => _post({
+                        jsonrpc: '2.0', id: id, method: 'tools/call',
                         params: { name: 'web_search_exa', arguments: { query: query, numResults: Math.min(_engCap('exa'), 20) } }
                     }, sid);
+
+                    let sid = (window._sahuExaSession && (Date.now() - window._sahuExaSession.at) < 20 * 60 * 1000)
+                        ? window._sahuExaSession.id : null;
+                    if (!sid) sid = await _handshake();
+
+                    let out = await _call(sid, 2);
+                    if (!out.ok && (out.status === 404 || out.status === 400)) {
+                        // session expired server-side - one fresh handshake, then retry
+                        sid = await _handshake();
+                        out = await _call(sid, 3);
+                    }
                     if (out.ok) {
                         const rows = _rows(out.json);
                         if (rows.length) return rows;

@@ -12331,6 +12331,47 @@ async function executeTool(cmd) {
 // + a seen-set that survives loads), pull / Refresh gives a fresh set.
 const DISCOVERY_ENGINES = ['keenable', 'youtube', 'exa', 'facebook', 'twitter'];
 const DISCOVERY_TARGET = 30;
+// v23: how old is a story? Reads an ISO date when the engine gives one, and
+// falls back to "3 hours ago" / "2 days ago" style text in the snippet.
+function _newsAgeHours(item) {
+    try {
+        const d = item && (item.date || item.publishedDate || item.published_date || item.timestamp);
+        if (d) {
+            const t = Date.parse(String(d));
+            if (!isNaN(t)) return (Date.now() - t) / 3600000;
+        }
+        const txt = String((item && (item.snippet || item.title)) || '');
+        const m = txt.match(/(\d+)\s*(minute|min|hour|hr|day|week|month)s?\s*ago/i);
+        if (m) {
+            const n = parseInt(m[1], 10);
+            const u = m[2].toLowerCase();
+            if (u.startsWith('min')) return n / 60;
+            if (u.startsWith('h')) return n;
+            if (u.startsWith('d')) return n * 24;
+            if (u.startsWith('w')) return n * 168;
+            if (u.startsWith('m')) return n * 720;
+        }
+    } catch (e) {}
+    return null;   // unknown
+}
+
+// keep the "already shown" list across reloads, so pulling to refresh really
+// brings different stories instead of the same front page again
+const DISCOVERY_SEEN_KEY = 'sahu_discovery_seen_v1';
+function _discoverySeenLoad() {
+    try {
+        const raw = localStorage.getItem(DISCOVERY_SEEN_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr : []);
+    } catch (e) { return new Set(); }
+}
+function _discoverySeenSave(set) {
+    try {
+        const arr = Array.from(set);
+        localStorage.setItem(DISCOVERY_SEEN_KEY, JSON.stringify(arr.slice(-600)));
+    } catch (e) {}
+}
+
 const DISCOVERY_QUERY_POOL = [
     'latest technology news today', 'top tech stories today', 'breaking technology news',
     'new AI model release this week', 'latest gadgets launch news', 'open source project of the week',
@@ -12420,6 +12461,13 @@ function _discoveryPaint(note) {
     const c = document.getElementById('discoveryFeed');
     if (!c) return;
     if (!_discoveryItems.length) return;
+    // v23: newest first - stories with a known age sort by it, the rest keep
+    // engine order behind them
+    _discoveryItems.sort((a, b) => {
+        const x = (a && a._age !== null && a._age !== undefined) ? a._age : 1e6;
+        const y = (b && b._age !== null && b._age !== undefined) ? b._age : 1e6;
+        return x - y;
+    });
     c.innerHTML = _discoveryItems.map(r => _discoveryCard(r, { big: true })).join('') + `
         <button type="button" class="discovery-refresh" id="discoveryMoreBtn" onclick="loadMoreDiscovery()">
             <i class="fas fa-plus"></i> ${note || ('Load 30 more · ' + _discoveryItems.length + ' shown')}
@@ -12434,10 +12482,13 @@ async function _discoveryFetch() {
         promise.catch(() => '[]'),
         new Promise(res => setTimeout(() => res('[]'), ms))
     ]);
-    // take the next five queries from the pool so every load is different
+    // v23: pick a RANDOM window of queries - the sequential walk handed back
+    // the same front page every time, and every query is nudged towards
+    // today's news so the feed stops surfacing week-old stories
+    const _pool = DISCOVERY_QUERY_POOL.slice();
+    const _start = Math.floor(Math.random() * _pool.length);
     const qs = [];
-    for (let i = 0; i < 5; i++) { qs.push(DISCOVERY_QUERY_POOL[(_discoveryQ + i) % DISCOVERY_QUERY_POOL.length]); }
-    _discoveryQ = (_discoveryQ + 5) % DISCOVERY_QUERY_POOL.length;
+    for (let i = 0; i < 5; i++) qs.push(_pool[(_start + i) % _pool.length] + (i % 2 ? ' today' : ' this week'));
 
     const legs = DISCOVERY_ENGINES.map((eng, i) => withDeadline(searchWeb(qs[i % qs.length], [eng]), 9000));
     legs.push(withDeadline(searchWeb(qs[1], ['keenable', 'exa', 'facebook']), 9000));
@@ -12452,7 +12503,12 @@ async function _discoveryFetch() {
             if (!r || !r.link) return;
             const key = String(r.link).toLowerCase();
             if (_discoverySeen.has(key)) return;
+            // v23: drop anything we can PROVE is older than 48h (unknown ages
+            // are kept - most engines do not send a date at all)
+            const age = _newsAgeHours(r);
+            if (age !== null && age > 48) return;
             _discoverySeen.add(key);
+            r._age = age;
             fresh.push(r);
         });
         if (fresh.length) {                       // paint as stories arrive
@@ -12472,7 +12528,7 @@ async function renderDiscovery(force) {
 
     _discoveryBusy = true;
     _discoveryItems = [];
-    _discoverySeen = new Set();
+    _discoverySeen = _discoverySeenLoad();   // survives reloads
     c.dataset.loaded = '0';
     c.innerHTML = `
         <div class="col-span-full text-center text-xs text-[var(--text-secondary)]" style="padding:1.25rem 0">
@@ -12489,6 +12545,7 @@ async function renderDiscovery(force) {
         }
     } finally {
         _discoveryBusy = false;
+        try { _discoverySeenSave(_discoverySeen); } catch (e) {}
     }
 }
 
@@ -12516,12 +12573,73 @@ async function loadMoreDiscovery() {
 }
 
 /** fresh set from the top */
-function refreshDiscovery() {
+// v23: pull-to-refresh for the Discover feed. There was a pill in the CSS but
+// no gesture behind it, so pulling did nothing at all.
+(function installDiscoveryPull() {
+    let startY = 0, pulling = false, dy = 0, armed = false;
+
+    function pill() {
+        let p = document.getElementById('discoveryPullPill');
+        if (!p) {
+            p = document.createElement('div');
+            p.id = 'discoveryPullPill';
+            p.innerHTML = '<i class="fas fa-arrow-down"></i> Pull to refresh';
+            document.body.appendChild(p);
+        }
+        return p;
+    }
+    function scroller() {
+        const feed = document.getElementById('discoveryFeed');
+        if (!feed || feed.style.display === 'none') return null;
+        return document.getElementById('chatArea') || document.scrollingElement;
+    }
+    function onStart(e) {
+        const sc = scroller();
+        if (!sc) return;
+        if ((sc.scrollTop || 0) > 2) return;
+        if (e.touches && e.touches.length !== 1) return;
+        startY = (e.touches ? e.touches[0].clientY : e.clientY);
+        pulling = true; dy = 0; armed = false;
+    }
+    function onMove(e) {
+        if (!pulling) return;
+        const y = (e.touches ? e.touches[0].clientY : e.clientY);
+        dy = y - startY;
+        if (dy <= 0) { pill().classList.remove('show'); return; }
+        const p = pill();
+        armed = dy >= 90;
+        p.innerHTML = armed
+            ? '<i class="fas fa-arrow-up"></i> Release to refresh'
+            : '<i class="fas fa-arrow-down"></i> Pull to refresh';
+        p.classList.toggle('show', dy > 30);
+        if (e.cancelable) e.preventDefault();
+    }
+    function onEnd() {
+        if (!pulling) return;
+        pulling = false;
+        pill().classList.remove('show');
+        if (armed) { try { showToast('Refreshing news…', 'info'); } catch (e) {} refreshDiscovery(); }
+        armed = false;
+    }
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd, { passive: true });
+    document.addEventListener('touchcancel', onEnd, { passive: true });
+})();
+
+async function refreshDiscovery() {
     _discoveryItems = [];
-    _discoverySeen = new Set();
+    _discoverySeen = _discoverySeenLoad();
     const c = document.getElementById('discoveryFeed');
     if (c) { c.dataset.loaded = '0'; }
-    renderDiscovery(true);
+    await renderDiscovery(true);
+    // v23: if every fresh story was already shown, allow the older list back
+    // once instead of leaving an empty feed
+    if (!_discoveryItems.length) {
+        _discoverySeen = new Set();
+        try { localStorage.removeItem(DISCOVERY_SEEN_KEY); } catch (e) {}
+        await renderDiscovery(true);
+    }
 }
 
 // SECTION 15: PROMPT REFINER FUNCTIONS

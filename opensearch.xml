@@ -4,10 +4,10 @@
   <ShortName>Manthan</ShortName>
   <Description>Manthan Search - AI answer plus web, image and video results</Description>
   <InputEncoding>UTF-8</InputEncoding>
-  <Image width="16" height="16" type="image/png">https://saksham6062.github.io/SahuAI-Max/icon-192.png</Image>
-  <Url type="text/html" method="GET" template="https://saksham6062.github.io/SahuAI-Max/index.html?q={searchTerms}&amp;mode=search">
+  <Image width="16" height="16" type="image/png">https://saksham6062.github.io/SahuAI/icon-192.png</Image>
+  <Url type="text/html" method="GET" template="https://saksham6062.github.io/SahuAI/index.html?q={searchTerms}&amp;mode=search">
     <Param name="q" value="{searchTerms}"/>
     <Param name="mode" value="search"/>
   </Url>
-  <moz:SearchForm>https://saksham6062.github.io/SahuAI-Max/index.html</moz:SearchForm>
+  <moz:SearchForm>https://saksham6062.github.io/SahuAI/index.html</moz:SearchForm>
 </OpenSearchDescription>

@@ -1054,14 +1054,6 @@
             background-size: 200% 100%; animation: sahuShimmer 1.4s infinite;
         }
         .sahu-src-thumb-og img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .disc-thumb-fallback {
-            width: 100%; height: 100%; min-height: 100%;
-            display: flex; align-items: center; justify-content: center;
-            background: linear-gradient(135deg, var(--bg-tertiary) 0%, var(--bg-secondary) 100%);
-            color: rgba(255, 255, 255, 0.92); font-size: 0.78rem; font-weight: 650;
-            letter-spacing: 0.01em; padding: 0 0.5rem; text-align: center;
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-        }
         @keyframes sahuShimmer { to { background-position: -200% 0; } }
         .disc-dur {
             position: absolute; right: 0.4rem; bottom: 0.4rem;
@@ -12457,17 +12449,6 @@ function _discoveryCard(item, opts) {
 }
 
 // v15: the Images tab is a wall of pictures, not a list of articles
-function _thumbFallbackHtml(pageUrl) {
-    let host = '';
-    try { host = new URL(pageUrl).hostname.replace(/^www\./, ''); } catch (e) { host = ''; }
-    // a colour derived from the domain, so the tile looks like a picture block
-    // instead of a grey hole when a site has no social image
-    let h = 0;
-    for (let i = 0; i < host.length; i++) h = (h * 31 + host.charCodeAt(i)) % 360;
-    const bg = `linear-gradient(135deg, hsl(${h} 52% 34%), hsl(${(h + 45) % 360} 58% 22%))`;
-    return `<div class="disc-thumb-fallback" style="background:${bg}"><span>${escapeHtml(host || 'news')}</span></div>`;
-}
-
 function _imageTile(item) {
     const src = item.thumbnail || _thumbCache.get(item.link) || '';
     if (!src) return '';
@@ -15522,11 +15503,11 @@ let _liveSearch = null;
                 if (img) {
                     _thumbCache.set(pageUrl, img);
                     el.innerHTML = '<img src="' + escapeHtml(img) + '" alt="" loading="lazy" referrerpolicy="no-referrer" ' +
-                        'onerror="this.parentNode.innerHTML = _thumbFallbackHtml(\'' + String(pageUrl).replace(/'/g, '') + '\')">';
+                        'onerror="this.parentNode.classList.add(\'disc-nothumb\')">';
                 } else {
-                    el.innerHTML = _thumbFallbackHtml(pageUrl);
+                    el.classList.add('disc-nothumb');
                 }
-            }).catch(() => { el.innerHTML = _thumbFallbackHtml(pageUrl); });
+            }).catch(() => el.classList.add('disc-nothumb'));
         });
         if (nodes.length > batch.length) schedule(700);
     }

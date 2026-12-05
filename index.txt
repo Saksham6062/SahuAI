@@ -15846,7 +15846,12 @@ function _searchPaint(stArg) {
     try {
         const h = document.getElementById('sahuSearchHeader');
         const m = document.getElementById('messagesContainer');
-        if (h && m && h.parentNode !== m.parentNode) m.parentNode.insertBefore(h, m);
+        // v34: put it at the very TOP of the chat column - inserting it just
+        // before the messages put it BELOW the welcome/feed screen, which
+        // pushed the search bar off the bottom of the page
+        if (h && m && h.parentNode !== m.parentNode) {
+            m.parentNode.insertBefore(h, m.parentNode.firstChild);
+        }
     } catch (e) {}
 })();
 

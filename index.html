@@ -967,13 +967,13 @@
             }
             #discoveryFeed .discovery-card.disc-big:first-child { border-top: 0; }
             #discoveryFeed .disc-big .disc-thumb {
-                border-radius: 12px; margin: 12px 14px 0;
-                width: calc(100% - 28px); aspect-ratio: 16 / 9;
+                border-radius: 12px; margin: 12px 20px 0;
+                width: calc(100% - 40px); aspect-ratio: 16 / 9;
             }
             #discoveryFeed .disc-big .disc-thumb.disc-nothumb { display: none; }
-            #discoveryFeed .disc-big > .discovery-title { margin: 0.7rem 14px 0.35rem; }
-            #discoveryFeed .disc-big > .discovery-snippet { margin: 0 14px 0.55rem; }
-            #discoveryFeed .disc-big > .discovery-source { margin: 0 14px 0.95rem; }
+            #discoveryFeed .disc-big > .discovery-title { margin: 0.7rem 20px 0.35rem; }
+            #discoveryFeed .disc-big > .discovery-snippet { margin: 0 20px 0.55rem; }
+            #discoveryFeed .disc-big > .discovery-source { margin: 0 20px 0.95rem; }
         }
 
         .discovery-title { font-size: 0.85rem; font-weight: 600; color: var(--text-primary); margin-bottom: 0.25rem;
@@ -1038,6 +1038,21 @@
         .ai-bar-more:hover { background: var(--bg-tertiary); }
         .ai-bar-more i { font-size: 0.7rem; }
 
+        /* v27: AI Mode shows the answer on the page, not inside a card */
+        .message-bubble.ai-clean .ai-bar {
+            border: 0; background: transparent; padding: 0.25rem 0 0; border-radius: 0;
+        }
+        .message-bubble.ai-clean .ai-bar-more { display: none; }
+
+        /* v27: the tab strip rides at the bottom in AI Mode */
+        #searchTabDock {
+            position: fixed; left: 0; right: 0; bottom: 5.4rem; z-index: 60;
+            display: none; justify-content: center;
+            padding: 0.4rem 0.75rem; pointer-events: none;
+        }
+        #searchTabDock.show { display: flex; }
+        #searchTabDock .search-tabs { pointer-events: auto; margin: 0; justify-content: center; }
+
         .disc-thumb {
             position: relative; width: 100%; border-radius: 12px; overflow: hidden;
             background: var(--bg-tertiary); margin-bottom: 0.5rem; aspect-ratio: 16 / 9;
@@ -1052,6 +1067,7 @@
         .discovery-grid.image-wall {
             grid-template-columns: repeat(2, 1fr);
             gap: 0.5rem;
+            padding: 0 0.6rem;   /* v27: pictures a little narrower than the screen */
         }
         .image-tile {
             display: block; border-radius: 12px; overflow: hidden;
@@ -15119,6 +15135,10 @@ function _sahuHistoryForModel() {
  * v14: run the query through the enabled search engines and list what comes
  * back. No model, no prompt, no aggregation - this is the search-engine path.
  */
+// v27: the default engine set and per-engine caps, used everywhere
+const DEFAULT_ENGINES = ['wikipedia', 'tinyfish', 'keenable', 'exa', 'youtube', 'duckduckgo_lite', 'twitter'];
+const DEFAULT_ENGINE_CAPS = { wikipedia: 5, tinyfish: 5, keenable: 20, exa: 20, youtube: 10, duckduckgo_lite: 5, twitter: 5 };
+
 const IMAGE_ENGINES = ['commons', 'openverse'];
 const VIDEO_ENGINES = ['youtube'];
 
@@ -15161,7 +15181,7 @@ async function searchForQuery(query, limit, onPartial, seenSet, rotation, tab, e
     ]);
     let engines = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
         .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);
-    if (!engines.length) engines = ['keenable', 'duckduckgo_lite', 'wikipedia', 'exa', 'wikidata', 'youtube', 'commons', 'openverse', 'duckduckgo'];
+    if (!engines.length) engines = DEFAULT_ENGINES.slice();
     // v15b: an explicit list wins (used by the zero-result rescue pass)
     if (Array.isArray(enginesOverride) && enginesOverride.length) {
         engines = enginesOverride.filter(k => SEARCH_ENGINES_CONFIG[k]);
@@ -15207,7 +15227,7 @@ async function searchForQuery(query, limit, onPartial, seenSet, rotation, tab, e
         // forceEngines=true: the leg list is already curated, and without the
         // flag searchWeb silently drops any engine that is not in the user's
         // selection (which made the rescue pass re-run a dead engine)
-        return withDeadline(searchWeb(q, [eng], null, true), eng === 'exa' ? 11500 : 7000);
+        return withDeadline(searchWeb(q, [eng], DEFAULT_ENGINE_CAPS, true), eng === 'exa' ? 11500 : 7000);
     });
     let firstAt = 0;
     const done = Promise.all(legs.map(l => l.then(b => {
@@ -15246,8 +15266,9 @@ function _searchEl(key, name) { return document.getElementById(name + '-' + key)
 /** v15: the AI Overview for a search - generated on every search, not on expand.
  *  Nemotron 3.5 Super first, Inkling 2 Small as the fallback. */
 async function _searchAiAnswer(query, key, attach) {
-    const FAST_ENG = ['wikipedia', 'tinyfish', 'youtube', 'keenable'];
-    const FAST_LIM = { wikipedia: 20, tinyfish: 5, youtube: 10, keenable: 40 };
+    // v27: the default engine set for the AI Overview
+    const FAST_ENG = DEFAULT_ENGINES;
+    const FAST_LIM = DEFAULT_ENGINE_CAPS;
     // v15b: use the engines the user actually selected - with only Exa enabled
     // the overview used to hang on disabled engines and never see Exa's rows
     const _ovEng = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
@@ -15375,8 +15396,19 @@ async function runSearchEngineMode(query, container, chatId) {
     const key = 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     // v19: keep the reader in AI Mode across searches (it used to snap to All)
     const _startTab = (_lastSearchTab === 'ai') ? 'ai' : 'all';
+    // v27: in All/Images/Videos/Web a new search starts a NEW SCREEN - the
+    // previous result blocks are cleared. AI Mode keeps the conversation.
+    if (_startTab !== 'ai') {
+        try {
+            document.querySelectorAll('.search-result-block').forEach(el => el.remove());
+            state.messages = (state.messages || []).filter(m => !m || !m.searchKey);
+            const _chat = state.chatHistory.find(c => c.id === state.currentChatId);
+            if (_chat && Array.isArray(_chat.messages)) _chat.messages = _chat.messages.filter(m => !m || !m.searchKey);
+            persistChatHistory();
+        } catch (e) {}
+    }
     const wrap = document.createElement('div');
-    wrap.className = 'message-container message-assistant';
+    wrap.className = 'message-container message-assistant search-result-block';
     wrap.innerHTML = `
         <div class="message-bubble" data-key="${key}">
             <div class="sahu-websearch-head"><i class="fas fa-magnifying-glass"></i>
@@ -15626,7 +15658,8 @@ function _searchPaint(stArg) {
     const key = st.key;
     const box = _searchEl(key, 'lsr');
     if (!box) return;
-    const _tabs = () => document.querySelectorAll(`[data-key="${key}"] .search-tab`);
+    // the strip may be docked at the bottom in AI Mode, outside the bubble
+    const _tabs = () => document.querySelectorAll(`[data-key="${key}"] .search-tab, #searchTabDock .search-tab`);
 
     const list = _searchTabFilter(st.results, st.tab);
 
@@ -15634,6 +15667,11 @@ function _searchPaint(stArg) {
     if (st.tab === 'ai') {
         box.style.display = 'none';
         box.innerHTML = '';
+        try {
+            const _bubble = document.querySelector('[data-key="' + key + '"]');
+            if (_bubble) _bubble.classList.add('ai-clean');
+            _dockTabs(st);
+        } catch (e) {}
         _tabs().forEach(b => b.classList.toggle('active', b.dataset.tab === st.tab));
         const barOnly = _searchEl(key, 'searchAiBar');
         if (barOnly) {
@@ -15648,6 +15686,11 @@ function _searchPaint(stArg) {
         return;
     }
     box.style.display = '';
+    try {
+        const _bubble2 = document.querySelector('[data-key="' + key + '"]');
+        if (_bubble2) _bubble2.classList.remove('ai-clean');
+        _dockTabs(st);
+    } catch (e) {}
 
     let body = '';
     if (st.tab === 'image') {
@@ -15697,6 +15740,31 @@ function _searchPaint(stArg) {
                 : '<span>Show more</span> <i class="fas fa-chevron-down"></i>';
         }
     }
+}
+
+// v27: in AI Mode the tab strip drops to the bottom of the screen (like the
+// AI chat screen); everywhere else it sits at the top under "Manthan Search".
+function _dockTabs(st) {
+    try {
+        if (!st || st.key !== _liveSearchKey) return;
+        const bubble = document.querySelector('[data-key="' + st.key + '"]');
+        const tabs = bubble ? bubble.querySelector('.search-tabs') : null;
+        if (!tabs) return;
+        let dock = document.getElementById('searchTabDock');
+        if (!dock) {
+            dock = document.createElement('div');
+            dock.id = 'searchTabDock';
+            document.body.appendChild(dock);
+        }
+        if (!tabs._home) tabs._home = { parent: tabs.parentNode, next: tabs.nextSibling };
+        if (st.tab === 'ai') {
+            if (tabs.parentNode !== dock) dock.appendChild(tabs);
+            dock.classList.add('show');
+        } else {
+            if (tabs._home && tabs.parentNode === dock) tabs._home.parent.insertBefore(tabs, tabs._home.next);
+            dock.classList.remove('show');
+        }
+    } catch (e) {}
 }
 
 function setSearchTab(tab, key) {
@@ -17288,8 +17356,9 @@ async function runFastMode(fullPrompt, container, chatId) {
             if (container) container.scrollTop = container.scrollHeight;
         }
     };
-    const FAST_ENGINES = ['wikipedia', 'tinyfish', 'youtube', 'keenable'];
-    const FAST_LIMITS = { wikipedia: 20, tinyfish: 5, youtube: 10, keenable: 40 };
+    // v27: same default set as the AI Overview
+    const FAST_ENGINES = DEFAULT_ENGINES;
+    const FAST_LIMITS = DEFAULT_ENGINE_CAPS;
     // v15b: respect the user's engine selection here too
     const _fsEng = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
         .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);

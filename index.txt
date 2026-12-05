@@ -921,6 +921,16 @@
             margin: 0 auto;
         }
 
+        /* v28: results are flat rows on the page, like the Discover feed -
+           no card box, hairline divider between them */
+        #liveSearchResults .discovery-card,
+        [id^="lsr-"] .discovery-card {
+            border: 0; border-radius: 0; background: transparent;
+            border-top: 1px solid var(--border); padding: 0.85rem 0;
+        }
+        [id^="lsr-"] .discovery-card:first-child { border-top: 0; }
+        [id^="lsr-"] .disc-thumb { border-radius: 12px; }
+
         .discovery-card {
             padding: 0.875rem 1rem;
             background: var(--bg-secondary);
@@ -1043,6 +1053,24 @@
             border: 0; background: transparent; padding: 0.25rem 0 0; border-radius: 0;
         }
         .message-bubble.ai-clean .ai-bar-more { display: none; }
+
+        /* v28: close AI Mode - top-left of the conversation */
+        .ai-exit-btn {
+            position: absolute; top: 0.35rem; left: 0.35rem;
+            width: 2rem; height: 2rem; border-radius: 50%;
+            display: inline-flex; align-items: center; justify-content: center;
+            border: 1px solid var(--border); background: var(--bg-secondary);
+            color: var(--text-secondary); font-size: 0.8rem; cursor: pointer; z-index: 5;
+        }
+        .ai-exit-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
+        /* leave room for the ✕ so it never sits on top of the heading */
+        .message-bubble.ai-clean .sahu-websearch-head { padding-left: 2.5rem; min-height: 2rem; display: flex; align-items: center; }
+        .message-bubble { position: relative; }
+
+        /* v28: in search mode the composer stays pinned to the bottom */
+        body.mode-search-ui .input-box {
+            position: sticky; bottom: 0.4rem; z-index: 70;
+        }
 
         /* v27: the tab strip rides at the bottom in AI Mode */
         #searchTabDock {
@@ -15745,24 +15773,34 @@ function _searchPaint(stArg) {
 // v27: in AI Mode the tab strip drops to the bottom of the screen (like the
 // AI chat screen); everywhere else it sits at the top under "Manthan Search".
 function _dockTabs(st) {
+    // v28: the tab strip ALWAYS stays at the top under "Manthan Search" - it is
+    // no longer docked at the bottom in AI Mode. AI Mode instead gets a small
+    // close button that returns to All.
     try {
         if (!st || st.key !== _liveSearchKey) return;
+        const dock = document.getElementById('searchTabDock');
+        if (dock) dock.classList.remove('show');
         const bubble = document.querySelector('[data-key="' + st.key + '"]');
-        const tabs = bubble ? bubble.querySelector('.search-tabs') : null;
-        if (!tabs) return;
-        let dock = document.getElementById('searchTabDock');
-        if (!dock) {
-            dock = document.createElement('div');
-            dock.id = 'searchTabDock';
-            document.body.appendChild(dock);
+        if (!bubble) return;
+        let tabs = bubble.querySelector('.search-tabs');
+        if (!tabs && dock) {
+            tabs = dock.querySelector('.search-tabs');
+            if (tabs) bubble.insertBefore(tabs, bubble.firstChild.nextSibling);
         }
-        if (!tabs._home) tabs._home = { parent: tabs.parentNode, next: tabs.nextSibling };
+        // the ✕ only exists in AI Mode
+        let btn = bubble.querySelector('.ai-exit-btn');
         if (st.tab === 'ai') {
-            if (tabs.parentNode !== dock) dock.appendChild(tabs);
-            dock.classList.add('show');
-        } else {
-            if (tabs._home && tabs.parentNode === dock) tabs._home.parent.insertBefore(tabs, tabs._home.next);
-            dock.classList.remove('show');
+            if (!btn) {
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'ai-exit-btn';
+                btn.title = 'Close AI Mode';
+                btn.innerHTML = '<i class="fas fa-times"></i>';
+                btn.onclick = function () { setSearchTab('all', st.key); };
+                bubble.insertBefore(btn, bubble.firstChild);
+            }
+        } else if (btn) {
+            btn.remove();
         }
     } catch (e) {}
 }

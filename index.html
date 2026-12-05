@@ -1056,7 +1056,7 @@
 
         /* v28: close AI Mode - top-left of the conversation */
         .ai-exit-btn {
-            position: absolute; top: 0.35rem; left: 0.35rem;
+            position: fixed; top: calc(var(--header-height) + 0.15rem); left: 0.75rem;
             width: 2rem; height: 2rem; border-radius: 50%;
             display: inline-flex; align-items: center; justify-content: center;
             border: 1px solid var(--border); background: var(--bg-secondary);
@@ -1080,7 +1080,20 @@
         body.composer-top .input-box-inner,
         body.composer-top .input-box.collapsed .input-box-inner {
             display: flex !important; flex-direction: row !important;
-            align-items: center; gap: 0.35rem; padding: 0.3rem 0.45rem;
+            align-items: center; gap: 0.35rem; padding: 0.3rem 0.45rem 0.3rem 2.9rem;
+            position: relative;
+        }
+        /* + sits on the LEFT of the bar */
+        body.composer-top #toolsBtn {
+            position: absolute; left: 0.45rem; top: 50%; transform: translateY(-50%);
+        }
+        /* the query is vertically centred, not stuck to the top */
+        body.composer-top #userInput {
+            min-height: 2.5rem; padding: 0.65rem 0; line-height: 1.25; resize: none;
+        }
+        /* a slightly bigger mic */
+        body.composer-top #dynamicActionBtn {
+            font-size: 1.1rem; width: 2.7rem; height: 2.7rem;
         }
         body.composer-top .input-box-textarea-area { flex: 1 1 auto; min-width: 0; padding: 0; visibility: visible !important; }
         body.composer-top .input-box-buttons-area { padding: 0; flex: 0 0 auto; width: auto; }
@@ -1105,7 +1118,6 @@
         body.mode-search-ui #topSearchBar { display: block; }
         /* AI Mode hides the "Results for ..." heading */
         .message-bubble.ai-clean .sahu-websearch-head { display: none; }
-        .message-bubble.ai-clean { padding-top: 2.9rem !important; }
 
         /* v27: the tab strip rides at the bottom in AI Mode */
         #searchTabDock {
@@ -15880,20 +15892,25 @@ function _dockTabs(st) {
             if (tabs.parentNode === dock && tabs._home) tabs._home.parent.insertBefore(tabs, tabs._home.next);
             dock.classList.remove('show');
         }
-        // the ✕ only exists in AI Mode
-        let btn = bubble.querySelector('.ai-exit-btn');
+        // v32: ONE close button for the whole screen (not one per bubble),
+        // sitting in the same row as the query
+        let btn = document.getElementById('aiExitBtn');
         if (st.tab === 'ai') {
             if (!btn) {
                 btn = document.createElement('button');
                 btn.type = 'button';
+                btn.id = 'aiExitBtn';
                 btn.className = 'ai-exit-btn';
                 btn.title = 'Close AI Mode';
-                btn.innerHTML = '\u2715';   // plain glyph: always renders, no icon font needed
+                btn.innerHTML = '\u2715';
                 btn.onclick = function () { setSearchTab('all', st.key); };
-                bubble.insertBefore(btn, bubble.firstChild);
+                const host = document.getElementById('messagesContainer') || document.body;
+                host.appendChild(btn);
             }
+            btn.style.display = '';
+            btn.onclick = function () { setSearchTab('all', st.key); };
         } else if (btn) {
-            btn.remove();
+            btn.style.display = 'none';
         }
     } catch (e) {}
 }

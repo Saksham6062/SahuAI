@@ -1006,12 +1006,16 @@
             overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
         }
         .search-tabs::-webkit-scrollbar { display: none; }
+        /* v33: plain labels with an underline, no pill boxes */
         .search-tab {
-            flex: 0 0 auto; padding: 0.4rem 0.85rem; border-radius: 999px;
-            border: 1px solid var(--border); background: var(--bg-secondary);
-            color: var(--text-secondary); font: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer;
+            flex: 0 0 auto; padding: 0.55rem 0.7rem 0.5rem; border-radius: 0;
+            border: 0; border-bottom: 3px solid transparent; background: transparent;
+            color: var(--text-secondary); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer;
         }
-        .search-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+        .search-tab.active {
+            background: transparent; border-color: transparent;
+            border-bottom-color: var(--accent); color: var(--text-primary);
+        }
 
         /* v15: AI Overview bar (collapsible) */
         .ai-bar {
@@ -3113,6 +3117,7 @@
         body.mode-search-ui .aggregator-response { border: none; background: transparent; padding: 0; }
         body.mode-search-ui .stage-btn { display: none; }
         body.mode-search-ui .sahu-search-header { display: block; }
+        .sahu-search-header { text-align: center; padding: 0.35rem 0 0.15rem; }
         body.mode-search-ui .discovery-grid { display: grid; }
         body.mode-search-ui #defaultWelcomeContent { display: none; }
 
@@ -14902,6 +14907,11 @@ function updateDynamicButton() {
         icon.className = 'fas fa-stop';
         btn.title = 'Stop Generating';
         btn.classList.add('stop-btn');
+    } else if (document.body.classList.contains('composer-top')) {
+        // v33: in the search bar the mic stays a mic - it does not turn into
+        // an arrow when you type (Enter on the keyboard sends the query)
+        icon.className = 'fas fa-microphone';
+        btn.title = 'Voice Input';
     } else if (hasText || hasFile) {
         // Send state
         icon.className = 'fas fa-arrow-up';
@@ -15830,6 +15840,16 @@ function _searchPaint(stArg) {
 // AI chat screen); everywhere else it sits at the top under "Manthan Search".
 // v29: in All/Images/Videos/Web the composer sits at the TOP, right under
 // "Manthan Search" (like a search box); in AI Mode it goes back to the bottom.
+// v33: the "Manthan Search" title lives above the messages area, so it stays
+// on screen after a search (it used to disappear with the welcome screen)
+(function moveSearchHeader() {
+    try {
+        const h = document.getElementById('sahuSearchHeader');
+        const m = document.getElementById('messagesContainer');
+        if (h && m && h.parentNode !== m.parentNode) m.parentNode.insertBefore(h, m);
+    } catch (e) {}
+})();
+
 function _placeComposer(where) {
     try {
         const box = document.getElementById('inputBox');

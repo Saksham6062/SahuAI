@@ -12540,9 +12540,9 @@ async function _discoveryFetch() {
     const qs = [];
     for (let i = 0; i < 5; i++) qs.push(_pool[(_start + i) % _pool.length] + (i % 2 ? ' today' : ' this week'));
 
-    const legs = DISCOVERY_ENGINES.map((eng, i) => withDeadline(searchWeb(qs[i % qs.length], [eng]), 9000));
-    legs.push(withDeadline(searchWeb(qs[1], ['keenable', 'exa', 'facebook']), 9000));
-    legs.push(withDeadline(searchWeb(qs[3], ['youtube', 'twitter', 'keenable']), 9000));
+    const legs = DISCOVERY_ENGINES.map((eng, i) => withDeadline(searchWeb(qs[i % qs.length], [eng], null, true), 9000));
+    legs.push(withDeadline(searchWeb(qs[1], ['keenable', 'exa', 'facebook'], null, true), 9000));
+    legs.push(withDeadline(searchWeb(qs[3], ['youtube', 'twitter', 'keenable'], null, true), 9000));
 
     const fresh = [];
     await Promise.all(legs.map(leg => leg.then(batch => {
@@ -15154,7 +15154,7 @@ function _sahuRelevanceGate(results, query) {
     } catch (e) { return results; }
 }
 
-async function searchForQuery(query, limit, onPartial, seenSet, rotation, tab) {
+async function searchForQuery(query, limit, onPartial, seenSet, rotation, tab, enginesOverride) {
     const withDeadline = (promise, ms) => Promise.race([
         promise.catch(() => '[]'),
         new Promise(res => setTimeout(res, ms, '[]'))
@@ -15162,6 +15162,10 @@ async function searchForQuery(query, limit, onPartial, seenSet, rotation, tab) {
     let engines = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
         .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);
     if (!engines.length) engines = ['keenable', 'duckduckgo_lite', 'wikipedia', 'exa', 'wikidata', 'youtube', 'commons', 'openverse', 'duckduckgo'];
+    // v15b: an explicit list wins (used by the zero-result rescue pass)
+    if (Array.isArray(enginesOverride) && enginesOverride.length) {
+        engines = enginesOverride.filter(k => SEARCH_ENGINES_CONFIG[k]);
+    }
     // per-tab engine set
     if (tab === 'image') {
         engines = IMAGE_ENGINES.filter(k => SEARCH_ENGINES_CONFIG[k]);
@@ -15200,7 +15204,10 @@ async function searchForQuery(query, limit, onPartial, seenSet, rotation, tab) {
     // slowest engine in the list
     const legs = engines.map((eng, i) => {
         const q = (i % 3 === 2 && query.length > 12) ? query + ' news' : query;
-        return withDeadline(searchWeb(q, [eng]), 7000);
+        // forceEngines=true: the leg list is already curated, and without the
+        // flag searchWeb silently drops any engine that is not in the user's
+        // selection (which made the rescue pass re-run a dead engine)
+        return withDeadline(searchWeb(q, [eng], null, true), eng === 'exa' ? 11500 : 7000);
     });
     let firstAt = 0;
     const done = Promise.all(legs.map(l => l.then(b => {
@@ -15241,12 +15248,27 @@ function _searchEl(key, name) { return document.getElementById(name + '-' + key)
 async function _searchAiAnswer(query, key, attach) {
     const FAST_ENG = ['wikipedia', 'tinyfish', 'youtube', 'keenable'];
     const FAST_LIM = { wikipedia: 20, tinyfish: 5, youtube: 10, keenable: 40 };
+    // v15b: use the engines the user actually selected - with only Exa enabled
+    // the overview used to hang on disabled engines and never see Exa's rows
+    const _ovEng = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
+        .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);
+    const _ovEngines = _ovEng.length ? _ovEng : FAST_ENG;
+    const _ovLimits = Object.assign({}, FAST_LIM, { exa: 8 });
     let sources = [];
     try {
-        const raw = await searchWeb(query, FAST_ENG, FAST_LIM, true);
+        const raw = await searchWeb(query, _ovEngines, _ovLimits, true);
         sources = JSON.parse(raw) || [];
     } catch (e) { sources = []; }
     if (!Array.isArray(sources)) sources = [];
+    if (!sources.length) {
+        // the selected engines gave nothing - fall back to the reliable
+        // keyless ones so the overview is not written from an empty context
+        try {
+            const raw2 = await searchWeb(query, ['wikipedia', 'duckduckgo_lite', 'keenable'], FAST_LIM, true);
+            sources = JSON.parse(raw2) || [];
+        } catch (e) { sources = []; }
+        if (!Array.isArray(sources)) sources = [];
+    }
 
     const ctx = sources.slice(0, 40).map((x, i) =>
         '[' + (i + 1) + '] ' + (x.title || x.link) + '\n' + (x.link || '') + '\n' + String(x.snippet || '').slice(0, 300)).join('\n\n');
@@ -15418,6 +15440,23 @@ async function runSearchEngineMode(query, container, chatId) {
         const first = await searchForQuery(query, 40, paintPartial, seen, 0, 'all');
         st.results = first.slice();
     } catch (e) {}
+    // v15b: zero-result rescue - a dead-empty tab is the worst outcome, so if
+    // the selected engines returned nothing, try the reliable keyless ones once
+    if (!st.results.length) {
+        const _used = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
+            .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);
+        const _rescue = ['wikipedia', 'duckduckgo_lite', 'duckduckgo', 'keenable', 'wikidata']
+            .filter(k => SEARCH_ENGINES_CONFIG[k] && !_used.includes(k));
+        if (_rescue.length) {
+            try {
+                const r2 = await searchForQuery(query, 40, paintPartial, seen, 0, 'all', _rescue);
+                if (r2.length) {
+                    st.results = r2.slice();
+                    if (typeof showToast === 'function') showToast('Your selected engine returned nothing - showing fallback results', 'info');
+                }
+            } catch (e) {}
+        }
+    }
     _searchPaint(st);
     if (container) container.scrollTop = container.scrollHeight;
 
@@ -17251,15 +17290,20 @@ async function runFastMode(fullPrompt, container, chatId) {
     };
     const FAST_ENGINES = ['wikipedia', 'tinyfish', 'youtube', 'keenable'];
     const FAST_LIMITS = { wikipedia: 20, tinyfish: 5, youtube: 10, keenable: 40 };
+    // v15b: respect the user's engine selection here too
+    const _fsEng = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
+        .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);
+    const _fsEngines = _fsEng.length ? _fsEng : FAST_ENGINES;
+    const _fsLimits = Object.assign({}, FAST_LIMITS, { exa: 8 });
     const userQ = String(fullPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 400);
     let query = userQ;
     let allSources = [];
     let answer = '';
     try {
         for (let turn = 1; turn <= 2; turn++) {
-            setBusy(`Fast search ${turn}/2: Wikipedia - TinyFish - YouTube - Keenable`);
+            setBusy(`Fast search ${turn}/2: ${_fsEngines.map(e => (SEARCH_ENGINES_CONFIG[e] && SEARCH_ENGINES_CONFIG[e].name) || e).join(' - ')}`);
             let res = [];
-            try { res = (await searchWeb(query, FAST_ENGINES, FAST_LIMITS, true)) || []; } catch (e) { res = []; }
+            try { res = (await searchWeb(query, _fsEngines, _fsLimits, true)) || []; } catch (e) { res = []; }
             if (state.currentChatId !== chatId) return;
             allSources = allSources.concat(res);
             state.lastSources = allSources;

@@ -1075,6 +1075,33 @@
             position: static; bottom: auto; margin: 0.35rem 0 0.75rem;
         }
         #topSearchBar { width: 100%; padding: 0 0.25rem; }
+
+        /* v31: the top composer is ONE row: textarea + buttons side by side */
+        body.composer-top .input-box-inner,
+        body.composer-top .input-box.collapsed .input-box-inner {
+            display: flex !important; flex-direction: row !important;
+            align-items: center; gap: 0.35rem; padding: 0.3rem 0.45rem;
+        }
+        body.composer-top .input-box-textarea-area { flex: 1 1 auto; min-width: 0; padding: 0; visibility: visible !important; }
+        body.composer-top .input-box-buttons-area { padding: 0; flex: 0 0 auto; width: auto; }
+        /* bare icons - no circle around + and the mic */
+        body.composer-top #toolsBtn, body.composer-top #dynamicActionBtn {
+            background: transparent; border: 0; box-shadow: none;
+            width: 2.25rem; height: 2.25rem; border-radius: 50%;
+        }
+        body.composer-top #toolsBtn { color: var(--text-secondary); }
+        body.composer-top #dynamicActionBtn { color: var(--accent); }
+        body.composer-top #dynamicActionBtn:hover { background: var(--bg-tertiary); }
+        /* the model chip belongs to chat, not to the search bar */
+        body.mode-search-ui #modelSelectBtn { display: none; }
+        /* the query lives in the composer - no duplicate user bubble */
+        body.mode-search-ui:not(.search-ai-mode) .message-container.message-user { display: none; }
+
+        /* v31: the AI Overview is not a card - just the answer on the page */
+        .ai-bar {
+            border: 0 !important; background: transparent !important;
+            padding: 0.25rem 0 0 !important; border-radius: 0 !important;
+        }
         body.mode-search-ui #topSearchBar { display: block; }
         /* AI Mode hides the "Results for ..." heading */
         .message-bubble.ai-clean .sahu-websearch-head { display: none; }
@@ -15711,6 +15738,7 @@ function _searchPaint(stArg) {
         try {
             const _bubble = document.querySelector('[data-key="' + key + '"]');
             if (_bubble) _bubble.classList.add('ai-clean');
+            document.body.classList.add('search-ai-mode');
             _placeComposer('bottom');
             _dockTabs(st);
         } catch (e) {}
@@ -15731,6 +15759,7 @@ function _searchPaint(stArg) {
     try {
         const _bubble2 = document.querySelector('[data-key="' + key + '"]');
         if (_bubble2) _bubble2.classList.remove('ai-clean');
+        document.body.classList.remove('search-ai-mode');
         _placeComposer('top');
         _dockTabs(st);
     } catch (e) {}
@@ -15795,6 +15824,9 @@ function _placeComposer(where) {
         if (!box) return;
         if (!box._home) box._home = { parent: box.parentNode, next: box.nextSibling };
         if (where === 'top') {
+            // the collapsed bar hides its textarea - the search bar needs it
+            if (box._wasCollapsed === undefined) box._wasCollapsed = box.classList.contains('collapsed');
+            box.classList.remove('collapsed');
             let top = document.getElementById('topSearchBar');
             if (!top) { top = document.createElement('div'); top.id = 'topSearchBar'; }
             // host: under the "Manthan Search" heading while the feed shows,
@@ -15819,6 +15851,7 @@ function _placeComposer(where) {
                 box._home.parent.insertBefore(box, box._home.next);
             }
             document.body.classList.remove('composer-top');
+            if (box._wasCollapsed) { box.classList.add('collapsed'); box._wasCollapsed = undefined; }
         }
     } catch (e) {}
 }

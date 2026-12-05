@@ -1060,17 +1060,25 @@
             width: 2rem; height: 2rem; border-radius: 50%;
             display: inline-flex; align-items: center; justify-content: center;
             border: 1px solid var(--border); background: var(--bg-secondary);
-            color: var(--text-secondary); font-size: 0.8rem; cursor: pointer; z-index: 5;
+            color: var(--text-secondary); font-size: 0.95rem; font-weight: 700; cursor: pointer; z-index: 5;
         }
         .ai-exit-btn:hover { color: var(--text-primary); border-color: var(--border-strong); }
         /* leave room for the ✕ so it never sits on top of the heading */
         .message-bubble.ai-clean .sahu-websearch-head { padding-left: 2.5rem; min-height: 2rem; display: flex; align-items: center; }
         .message-bubble { position: relative; }
 
-        /* v28: in search mode the composer stays pinned to the bottom */
+        /* v29: composer placement - top in the result tabs, bottom in AI Mode */
         body.mode-search-ui .input-box {
             position: sticky; bottom: 0.4rem; z-index: 70;
         }
+        body.composer-top .input-box {
+            position: static; bottom: auto; margin: 0.35rem 0 0.75rem;
+        }
+        #topSearchBar { width: 100%; padding: 0 0.25rem; }
+        body.mode-search-ui #topSearchBar { display: block; }
+        /* AI Mode hides the "Results for ..." heading */
+        .message-bubble.ai-clean .sahu-websearch-head { display: none; }
+        .message-bubble.ai-clean { padding-top: 2.9rem !important; }
 
         /* v27: the tab strip rides at the bottom in AI Mode */
         #searchTabDock {
@@ -8910,6 +8918,7 @@ function updateMode(mode) {
         showToast('Manthan Search Mode: Conversational & Cited');
     } else {
         document.body.classList.remove('mode-search-ui');
+        try { _placeComposer('bottom'); } catch (e) {}
         const searchHeader = document.getElementById('sahuSearchHeader');
         if (searchHeader) searchHeader.style.display = 'none';
         if (welcome) welcome.style.display = 'block';
@@ -15698,6 +15707,7 @@ function _searchPaint(stArg) {
         try {
             const _bubble = document.querySelector('[data-key="' + key + '"]');
             if (_bubble) _bubble.classList.add('ai-clean');
+            _placeComposer('bottom');
             _dockTabs(st);
         } catch (e) {}
         _tabs().forEach(b => b.classList.toggle('active', b.dataset.tab === st.tab));
@@ -15717,6 +15727,7 @@ function _searchPaint(stArg) {
     try {
         const _bubble2 = document.querySelector('[data-key="' + key + '"]');
         if (_bubble2) _bubble2.classList.remove('ai-clean');
+        _placeComposer('top');
         _dockTabs(st);
     } catch (e) {}
 
@@ -15772,20 +15783,63 @@ function _searchPaint(stArg) {
 
 // v27: in AI Mode the tab strip drops to the bottom of the screen (like the
 // AI chat screen); everywhere else it sits at the top under "Manthan Search".
+// v29: in All/Images/Videos/Web the composer sits at the TOP, right under
+// "Manthan Search" (like a search box); in AI Mode it goes back to the bottom.
+function _placeComposer(where) {
+    try {
+        const box = document.getElementById('inputBox');
+        if (!box) return;
+        if (!box._home) box._home = { parent: box.parentNode, next: box.nextSibling };
+        if (where === 'top') {
+            let top = document.getElementById('topSearchBar');
+            if (!top) { top = document.createElement('div'); top.id = 'topSearchBar'; }
+            // host: under the "Manthan Search" heading while the feed shows,
+            // otherwise the top of the results area
+            const welcome = document.getElementById('welcomeScreen');
+            const hdr = document.getElementById('sahuSearchHeader');
+            const msgs = document.getElementById('messagesContainer');
+            const welcomeVisible = welcome && !welcome.classList.contains('hidden');
+            if (welcomeVisible && hdr && hdr.parentNode) {
+                if (top.parentNode !== hdr.parentNode || top.previousSibling !== hdr) {
+                    hdr.parentNode.insertBefore(top, hdr.nextSibling);
+                }
+            } else if (msgs) {
+                if (top.parentNode !== msgs || msgs.firstChild !== top) {
+                    msgs.insertBefore(top, msgs.firstChild);
+                }
+            }
+            if (box.parentNode !== top) top.appendChild(box);
+            document.body.classList.add('composer-top');
+        } else {
+            if (box._home && box.parentNode !== box._home.parent) {
+                box._home.parent.insertBefore(box, box._home.next);
+            }
+            document.body.classList.remove('composer-top');
+        }
+    } catch (e) {}
+}
+window._placeComposer = _placeComposer;
+
 function _dockTabs(st) {
-    // v28: the tab strip ALWAYS stays at the top under "Manthan Search" - it is
-    // no longer docked at the bottom in AI Mode. AI Mode instead gets a small
-    // close button that returns to All.
+    // v29: AI Mode is a chat screen - its tab strip sits at the BOTTOM, and the
+    // "Results for ..." heading is hidden. Every other tab keeps the strip at
+    // the top under the search bar.
     try {
         if (!st || st.key !== _liveSearchKey) return;
-        const dock = document.getElementById('searchTabDock');
-        if (dock) dock.classList.remove('show');
         const bubble = document.querySelector('[data-key="' + st.key + '"]');
         if (!bubble) return;
         let tabs = bubble.querySelector('.search-tabs');
-        if (!tabs && dock) {
-            tabs = dock.querySelector('.search-tabs');
-            if (tabs) bubble.insertBefore(tabs, bubble.firstChild.nextSibling);
+        if (!tabs) { const d0 = document.getElementById('searchTabDock'); tabs = d0 ? d0.querySelector('.search-tabs') : null; }
+        if (!tabs) return;
+        let dock = document.getElementById('searchTabDock');
+        if (!dock) { dock = document.createElement('div'); dock.id = 'searchTabDock'; document.body.appendChild(dock); }
+        if (!tabs._home) tabs._home = { parent: tabs.parentNode, next: tabs.nextSibling };
+        if (st.tab === 'ai') {
+            if (tabs.parentNode !== dock) dock.appendChild(tabs);
+            dock.classList.add('show');
+        } else {
+            if (tabs.parentNode === dock && tabs._home) tabs._home.parent.insertBefore(tabs, tabs._home.next);
+            dock.classList.remove('show');
         }
         // the ✕ only exists in AI Mode
         let btn = bubble.querySelector('.ai-exit-btn');
@@ -15795,7 +15849,7 @@ function _dockTabs(st) {
                 btn.type = 'button';
                 btn.className = 'ai-exit-btn';
                 btn.title = 'Close AI Mode';
-                btn.innerHTML = '<i class="fas fa-times"></i>';
+                btn.innerHTML = '\u2715';   // plain glyph: always renders, no icon font needed
                 btn.onclick = function () { setSearchTab('all', st.key); };
                 bubble.insertBefore(btn, bubble.firstChild);
             }

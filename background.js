@@ -4,8 +4,13 @@
 //   2. let the app drive a REAL browser tab: open a URL, read the rendered
 //      page, and capture a true screenshot (logged-in pages included)
 
+// The app is hosted (GitHub Pages): an extension PAGE cannot run it, because
+// MV3 forbids the inline onclick handlers the whole app is built on. The
+// toolbar therefore opens the hosted app, and content.js bridges it here.
+var APP_URL = 'https://saksham6062.github.io/SahuAI/index.html';
+
 chrome.action.onClicked.addListener(function () {
-  chrome.tabs.create({ url: chrome.runtime.getURL('index.html') });
+  chrome.tabs.create({ url: APP_URL });
 });
 
 function waitForLoad(tabId, timeout) {

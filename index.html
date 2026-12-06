@@ -15822,18 +15822,48 @@ window.sahuShotDownload = async function (u) {
 // the old formatter printed "undefined -> undefined" for the second kind
 // v40: when the page runs INSIDE the extension, it can drive a real browser
 // tab (open -> read the rendered DOM -> capture a true screenshot).
+// v43: two ways to reach the extension -
+//  1. the page IS the extension page (chrome.runtime present)
+//  2. the page is hosted and the extension's content script bridged it
+var _sahuBridgeReady = false;
+var _sahuBridgeWaiters = {};
+try {
+    window.addEventListener('message', function (ev) {
+        if (ev.source !== window || !ev.data || ev.data.__sahu !== 'res') return;
+        var w = _sahuBridgeWaiters[ev.data.id];
+        if (!w) return;
+        delete _sahuBridgeWaiters[ev.data.id];
+        clearTimeout(w.timer);
+        w.resolve(ev.data.result || { ok: false, error: 'empty' });
+    });
+    window.addEventListener('message', function (ev) {
+        if (ev.source === window && ev.data && ev.data.__sahu === 'hello') _sahuBridgeReady = true;
+    });
+} catch (e) {}
+
 function _sahuExtAvailable() {
     try {
-        return !!(window.chrome && chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage);
-    } catch (e) { return false; }
+        if (window.chrome && chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage) return true;
+    } catch (e) {}
+    return !!_sahuBridgeReady;
 }
 function _sahuExtCall(type, payload) {
     return new Promise(function (resolve) {
         try {
-            chrome.runtime.sendMessage(Object.assign({ type: type }, payload || {}), function (r) {
-                resolve(r || { ok: false, error: 'no response' });
-            });
-        } catch (e) { resolve({ ok: false, error: String(e) }); }
+            if (window.chrome && chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage) {
+                chrome.runtime.sendMessage(Object.assign({ type: type }, payload || {}), function (r) {
+                    resolve(r || { ok: false, error: 'no response' });
+                });
+                return;
+            }
+        } catch (e) {}
+        if (!_sahuBridgeReady) { resolve({ ok: false, error: 'extension not connected' }); return; }
+        var id = 'b' + Date.now() + Math.random().toString(36).slice(2, 6);
+        var timer = setTimeout(function () {
+            if (_sahuBridgeWaiters[id]) { delete _sahuBridgeWaiters[id]; resolve({ ok: false, error: 'bridge timeout' }); }
+        }, 30000);
+        _sahuBridgeWaiters[id] = { resolve: resolve, timer: timer };
+        window.postMessage({ __sahu: 'req', id: id, type: type, payload: payload || {} }, '*');
     });
 }
 window._sahuExtAvailable = _sahuExtAvailable;

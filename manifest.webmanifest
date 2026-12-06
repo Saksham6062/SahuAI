@@ -1,0 +1,35 @@
+{
+  "name": "SahuAI - Manthan Agent",
+  "short_name": "SahuAI",
+  "description": "Manthan Agent v15 - AI chat, search and research in one page. 57+ models, live search with an AI overview, images, videos and sandboxed code.",
+  "id": "/SahuAI/",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui", "browser"],
+  "orientation": "portrait",
+  "background_color": "#f5f6f8",
+  "theme_color": "#4f46e5",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Search",
+      "short_name": "Search",
+      "url": "./index.html?mode=search",
+      "description": "Open Manthan Search"
+    },
+    {
+      "name": "Chat",
+      "short_name": "Chat",
+      "url": "./index.html",
+      "description": "Open a new chat"
+    }
+  ]
+}

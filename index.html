@@ -3284,6 +3284,29 @@
         .message-container.message-assistant .message-bubble > div[id^="anscontent-"] {
             font-size: var(--ai-font-size, 1.3125rem) !important; line-height: 1.7; }
         .ai-eagle { width: 1.25rem; height: 1rem; flex: 0 0 auto; object-fit: contain; }
+
+        /* v36: full-screen screenshot viewer */
+        #sahuShotOverlay {
+            position: fixed; inset: 0; z-index: 9999; background: rgba(12, 14, 20, 0.96);
+            display: flex; flex-direction: column;
+        }
+        .shot-ov-bar {
+            display: flex; align-items: center; gap: 0.75rem;
+            padding: 0.6rem 0.85rem; color: #fff;
+        }
+        .shot-ov-x {
+            width: 2.25rem; height: 2.25rem; border-radius: 50%; border: 1px solid rgba(255,255,255,.25);
+            background: transparent; color: #fff; font-size: 1rem; cursor: pointer;
+        }
+        .shot-ov-title { font-size: 0.95rem; font-weight: 650; }
+        .shot-ov-a { margin-left: auto; color: #c7d2fe; font-size: 0.85rem; text-decoration: none; }
+        .shot-ov-body { flex: 1; overflow: auto; display: flex; align-items: flex-start; justify-content: center; padding: 0 0.5rem; }
+        .shot-ov-body img { max-width: 100%; height: auto; border-radius: 8px; }
+        .shot-ov-foot { padding: 0.7rem 0.85rem calc(0.9rem + env(safe-area-inset-bottom)); display: flex; justify-content: center; }
+        .shot-ov-dl {
+            padding: 0.6rem 1.4rem; border-radius: 999px; border: 0;
+            background: #4f46e5; color: #fff; font: inherit; font-weight: 650; cursor: pointer;
+        }
         .ai-bar-head .ai-eagle { margin-top: 0.05rem; }
         body .message-assistant .message-content p,
         body .message-assistant .message-content li,
@@ -15725,6 +15748,49 @@ function _shotClean(raw) {
         return p.toString();
     } catch (e) { return null; }
 }
+// v36: a real viewer for the screenshot - tapping the picture used to open the
+// PAGE (the image was wrapped in a link to the site), which looked like nothing
+// happened. Now: tap = full-screen image, with Download and Open page.
+window.sahuShotView = function (imgUrl, pageUrl) {
+    try {
+        const old = document.getElementById('sahuShotOverlay');
+        if (old) old.remove();
+        const d = document.createElement('div');
+        d.id = 'sahuShotOverlay';
+        d.innerHTML =
+            '<div class="shot-ov-bar">' +
+            '<button type="button" class="shot-ov-x" onclick="sahuShotClose()">\u2715</button>' +
+            '<span class="shot-ov-title">Screenshot</span>' +
+            '<a class="shot-ov-a" href="' + escapeAttr(pageUrl || '#') + '" target="_blank" rel="noopener">Open page \u2197</a>' +
+            '</div>' +
+            '<div class="shot-ov-body" onclick="sahuShotClose()"><img src="' + escapeAttr(imgUrl) + '" alt="screenshot"></div>' +
+            '<div class="shot-ov-foot">' +
+            '<button type="button" class="shot-ov-dl" onclick="event.stopPropagation();sahuShotDownload(\'' + String(imgUrl).replace(/'/g, '') + '\')">Download image</button>' +
+            '</div>';
+        document.body.appendChild(d);
+    } catch (e) {}
+};
+window.sahuShotClose = function () {
+    const d = document.getElementById('sahuShotOverlay');
+    if (d) d.remove();
+};
+window.sahuShotDownload = async function (u) {
+    if (!u) return;
+    try {
+        const res = await fetch(u, { mode: 'cors' });
+        const blob = await res.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'screenshot.png';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { try { URL.revokeObjectURL(a.href); a.remove(); } catch (e) {} }, 4000);
+    } catch (e) {
+        // cross-origin without CORS - open the PNG itself, long-press to save
+        try { window.open(u, '_blank'); } catch (err) {}
+    }
+};
+
 async function _sahuScreenshotTool(rawArg, ctx, opts) {
     opts = opts || {};
     var arg = String(rawArg || '').trim();
@@ -15740,14 +15806,16 @@ async function _sahuScreenshotTool(rawArg, ctx, opts) {
     var fb = _shotFallback(url);
     var html = '<div class="v80-card" style="margin:8px 0;overflow:hidden;">' +
         '<div class="v80-card-h"><i class="fas fa-camera-retro"></i> Live screenshot \u00b7 ' + escapeHtml(host) + (full ? ' \u00b7 full page' : '') + '</div>' +
-        '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="display:block;">' +
+        '<div role="button" tabindex="0" onclick="sahuShotView(this.querySelector(\'img\').src,\'' + escapeAttr(url) + '\')" ' +
+        'style="display:block;cursor:zoom-in;">' +
         '<img src="' + escapeAttr(img) + '" alt="Live screenshot of ' + escapeAttr(host) + '" loading="lazy" ' +
         'style="display:block;width:100%;height:auto;background:var(--bg-secondary,#f3f4f6);" ' +
         "onerror=\"this.onerror=null;this.src='" + escapeAttr(fb) + "';\">" +
-        '</a>' +
+        '</div>' +
         '<div class="v80-card-f" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' +
         '<span>captured live \u00b7 image.thum.io</span>' +
-        '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="margin-left:auto;">open page \u2197</a></div></div>';
+        '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="margin-left:auto;">open page \u2197</a>' +
+        '<a href="javascript:void(0)" onclick="sahuShotDownload(this.dataset.u)" data-u="' + escapeAttr(img) + '">download</a></div></div>';
     if (ctx && ctx.addTrace) { try { ctx.addTrace(html); } catch (e) {} }
     return '[SCREENSHOT] A live screenshot of ' + url + ' (' + host + ') was captured and shown to the user as an image card' +
         (full ? ' (full page)' : '') + '. You cannot see the image itself - do NOT describe what it shows, guess its content, ' +
@@ -26741,10 +26809,7 @@ document.addEventListener('click', function (e) {
 
     var V86_MJS   = "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/libv86.mjs";
     var V86_WASM  = "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/v86.wasm";
-    // pinned to a commit SHA: the old /master/ URL would break the whole VM
-    // the day copy/v86 moves or renames that file, and raw.githubusercontent
-    // rate-limits. jsDelivr serves the same bytes with CORS and a cache.
-    var SEABIOS   = "https://cdn.jsdelivr.net/gh/copy/v86@3d290f2fcdde31e41a70374fc87fc6ba19bc6849/bios/seabios.bin";
+    var SEABIOS   = "https://raw.githubusercontent.com/copy/v86/master/bios/seabios.bin";
     var CMDLINE   = "console=ttyS0 rdinit=/init loglevel=4";
 
     var PROMPT = "sahu:v86$ ";

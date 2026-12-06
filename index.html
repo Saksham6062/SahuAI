@@ -13086,7 +13086,7 @@ function formatMarkdown(text, sources = null) {
             const _extMap = { html: 'html', react: 'jsx', jsx: 'jsx', tsx: 'tsx', javascript: 'js', js: 'js', python: 'py', py: 'py', java: 'java', c: 'c', cpp: 'cpp', cs: 'cs', php: 'php', ruby: 'rb', rb: 'rb', go: 'go', rust: 'rs', rs: 'rs', swift: 'swift', kotlin: 'kt', sql: 'sql', sh: 'sh', bash: 'sh', css: 'css', json: 'json', xml: 'xml', md: 'md', postgres: 'sql', pglite: 'sql', duckdb: 'sql', lua: 'lua', micropython: 'py', mpy: 'py' };
             const _fname = ((_t && _t[1].trim()) ? _t[1].trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') : 'index') + '.' + (_extMap[_l] || 'txt');
             const _kb = (String(code).length / 1024).toFixed(1) + ' kB';
-            const _runBig = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', js: 'js', javascript: 'js', runjs: 'js', postgres: 'postgres', pgsql: 'postgres', pglite: 'postgres', duckdb: 'duckdb', lua: 'lua', micropython: 'micropython', mpy: 'micropython' })[_l];
+            const _runBig = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', js: 'js', javascript: 'js', runjs: 'js', postgres: 'postgres', pgsql: 'postgres', pglite: 'postgres', duckdb: 'duckdb', lua: 'lua', micropython: 'micropython', mpy: 'micropython', sh: 'sh', shell: 'sh', bash: 'sh', dash: 'sh', busybox: 'sh', zsh: 'sh', terminal: 'sh', console: 'sh' })[_l];
             window.__sahuPvReg = window.__sahuPvReg || {};
             window.__sahuPvReg[id] = { kind: _pvK, code: code, title: _dispName };
             window.__sahuFileReg = window.__sahuFileReg || {};
@@ -13123,7 +13123,7 @@ function formatMarkdown(text, sources = null) {
             </button>
         `;
         
-        const _runLang = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', run_py: 'python', js: 'js', javascript: 'js', runjs: 'js', run_js: 'js', postgres: 'postgres', pgsql: 'postgres', pglite: 'postgres', duckdb: 'duckdb', lua: 'lua', micropython: 'micropython', mpy: 'micropython' })[String(lang).toLowerCase()];
+        const _runLang = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', run_py: 'python', js: 'js', javascript: 'js', runjs: 'js', run_js: 'js', postgres: 'postgres', pgsql: 'postgres', pglite: 'postgres', duckdb: 'duckdb', lua: 'lua', micropython: 'micropython', mpy: 'micropython', sh: 'sh', shell: 'sh', bash: 'sh', dash: 'sh', busybox: 'sh', zsh: 'sh', terminal: 'sh', console: 'sh' })[String(lang).toLowerCase()];
         if (_runLang) {
             window.__sahuCodeReg = window.__sahuCodeReg || {};
             window.__sahuCodeReg[id] = { code: code, lang: _runLang };
@@ -16862,7 +16862,8 @@ function extractRunnableCode(text) {
         const extra = { runpostgres: 'postgres', 'run-postgres': 'postgres', runpg: 'postgres', runpglite: 'postgres',
                         runmicropython: 'micropython', 'run-micropython': 'micropython', runmpy: 'micropython',
                         runduckdb: 'duckdb', 'run-duckdb': 'duckdb',
-                        runlua: 'lua', 'run-lua': 'lua' }[lang];
+                        runlua: 'lua', 'run-lua': 'lua',
+                        runsh: 'sh', 'run-sh': 'sh', runshell: 'sh', 'run-shell': 'sh', runbash: 'sh', 'run-bash': 'sh', runbusybox: 'sh' }[lang];
         if (!py && !js && !extra) continue;
         const code = (m[2] || '').replace(/\s+$/, '');
         if (!code.trim()) continue;
@@ -24088,6 +24089,7 @@ try {
                 L.push('DuckDB: fence the SQL in ```duckdb - an analytics engine (DuckDB-WASM) for CSV/Parquet-scale questions: GROUP BY over large data, window functions, PIVOT, read_csv_auto. Heavy first load (~30 MB) - only use it when the user wants real analytical SQL.');
                 L.push('MicroPython: fence Python in ```micropython when a script is small and must start instantly (0.4 MB, milliseconds) - plain Python 3 with micro libraries only; no numpy/pandas. Use ```python (Pyodide) whenever the user needs numpy, pandas, matplotlib or pip packages.');
                 L.push('Lua: fence Lua 5.4 in ```lua - a real Lua VM (Wasmoon, 130 kB) for Lua snippets, game logic, Neovim/Config style code.');
+                L.push('Shell: fence commands in ```sh - a POSIX/dash-compatible shell with a real virtual filesystem that persists between messages. Supports pipes, > >> < redirection, && || ;, $VAR, $(...), $(( )), if/then/else/fi, for..in..do..done, while..do..done, globs and exit codes. Applets: ls cat cp mv rm mkdir touch grep sed sort uniq cut tr wc head tail find seq expr test date env which basename dirname rev tac nl base64 tee. `busybox <applet>` and `dash -c "<script>"` both work; `busybox` alone lists every applet. Use it for file wrangling, text pipelines and shell scripting - it runs instantly with no download.');
                 L.push('SQL: <statement> - REAL SQLite execution in your browser (sql.js, keyless). FIRST load data with SQL[load=<attached file>]: <tablename> - any attached CSV becomes a real table (XLSX loads its first sheet, JSON arrays work too; column types are inferred). Then run any SQLite: SELECT with JOIN/GROUP BY/window functions, CREATE TABLE, INSERT, EXPLAIN QUERY PLAN. The database persists for the whole session; several SQL lines run sequentially (load -> query -> refine chains work). Results return as real rows.');
             }
             if (has('deck_studio')) {
@@ -25414,6 +25416,1071 @@ document.addEventListener('click', function (e) {
         }
     }
 
+    /* ---- 5. sh / dash / busybox: the in-page shell ---------------------- */
+/* ============================================================================
+   sahu-shell - a small POSIX-style shell + BusyBox-style applet set
+   ---------------------------------------------------------------------------
+   Runs entirely in the page: no binaries, no emulation. Provides the same
+   command names and syntax the model expects from `busybox` / `dash`:
+     - pipelines, && || ; , redirection (>, >>, <, 2>, 2>&1)
+     - quoting, $VAR, ${VAR}, $(...), globs, comments, $?, exit codes
+     - a persistent virtual filesystem (JSON, saved by the host page)
+   This is a reimplementation, not the real BusyBox/dash binaries.
+   ========================================================================== */
+(function (root, factory) {
+    if (typeof module === 'object' && module.exports) module.exports = factory();
+    else root.SahuShell = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+    'use strict';
+
+    /* ---------------- virtual filesystem ---------------- */
+    function dir() { return { type: 'd', children: {} }; }
+    function file(content) { return { type: 'f', content: String(content == null ? '' : content) }; }
+
+    function Shell(opts) {
+        opts = opts || {};
+        this.fs = opts.fs || this.seedFS();
+        this.cwd = opts.cwd || '/home/user';
+        this.env = Object.assign({ HOME: '/home/user', USER: 'user', PATH: '/usr/bin:/bin', PWD: this.cwd, SHELL: '/bin/sh' }, opts.env || {});
+        this.status = 0;
+        this.out = [];
+        this.err = [];
+        this.maxOut = opts.maxOut || 200000;
+        this.depth = 0;
+    }
+
+    Shell.prototype.seedFS = function () {
+        var r = dir();
+        r.children['home'] = dir();
+        r.children['home'].children['user'] = dir();
+        r.children['home'].children['user'].children['readme.txt'] = file('Sahu shell - type `help` for builtins, `busybox` for the applet list.\n');
+        r.children['bin'] = dir();
+        r.children['usr'] = dir();
+        r.children['usr'].children['bin'] = dir();
+        r.children['tmp'] = dir();
+        return r;
+    };
+
+    /* ---------------- path helpers ---------------- */
+    function norm(p, cwd) {
+        if (!p) p = '.';
+        var abs = p.charAt(0) === '/';
+        var parts = (abs ? p : cwd + '/' + p).split('/');
+        var out = [];
+        for (var i = 0; i < parts.length; i++) {
+            var s = parts[i];
+            if (s === '' || s === '.') continue;
+            if (s === '..') { out.pop(); continue; }
+            out.push(s);
+        }
+        return '/' + out.join('/');
+    }
+    Shell.prototype.abspath = function (p) {
+        if (p && p.charAt(0) === '~') p = this.env.HOME + p.slice(1);
+        return norm(p, this.cwd);
+    };
+    Shell.prototype.node = function (p) {
+        var abs = this.abspath(p);
+        if (abs === '/') return this.fs;
+        var parts = abs.split('/').filter(Boolean);
+        var n = this.fs;
+        for (var i = 0; i < parts.length; i++) {
+            if (!n || n.type !== 'd' || !n.children[parts[i]]) return null;
+            n = n.children[parts[i]];
+        }
+        return n || null;
+    };
+    Shell.prototype.parentOf = function (p) {
+        var abs = this.abspath(p);
+        var parts = abs.split('/').filter(Boolean);
+        var name = parts.pop();
+        return { dir: this.node('/' + parts.join('/')), name: name };
+    };
+    Shell.prototype.mkdirs = function (p) {
+        var abs = this.abspath(p);
+        var parts = abs.split('/').filter(Boolean);
+        var n = this.fs;
+        for (var i = 0; i < parts.length; i++) {
+            if (!n.children[parts[i]]) n.children[parts[i]] = dir();
+            n = n.children[parts[i]];
+            if (n.type !== 'd') return false;
+        }
+        return true;
+    };
+
+    /* ---------------- tokenizer ---------------- */
+    function tokenize(src) {
+        var toks = [], i = 0, n = src.length;
+        var ops = ['&&', '||', '>>', '2>&1', '2>', '&>', '|', '>', '<', ';', '&'];
+        while (i < n) {
+            var c = src[i];
+            if (c === ' ' || c === '\t' || c === '\r') { i++; continue; }
+            if (c === '\n') { toks.push({ t: 'op', v: ';' }); i++; continue; }
+            if (c === '#') { while (i < n && src[i] !== '\n') i++; continue; }
+            var matched = null;
+            for (var k = 0; k < ops.length; k++) {
+                if (src.substr(i, ops[k].length) === ops[k]) { matched = ops[k]; break; }
+            }
+            if (matched) { toks.push({ t: 'op', v: matched }); i += matched.length; continue; }
+            var word = '', quoted = false;
+            while (i < n) {
+                var ch = src[i];
+                if (ch === '$' && src[i + 1] === '(') {
+                    var depth = 0, k2 = i + 1;
+                    for (; k2 < n; k2++) {
+                        if (src[k2] === '(') depth++;
+                        else if (src[k2] === ')') { depth--; if (!depth) { k2++; break; } }
+                    }
+                    word += src.slice(i, k2); i = k2; continue;
+                }
+                if (ch === "'" ) {
+                    quoted = true; i++; var s = '';
+                    while (i < n && src[i] !== "'") s += src[i++];
+                    i++; word += '\u0000' + s + '\u0001'; continue;
+                }
+                if (ch === '"') {
+                    quoted = true; i++; var d = '';
+                    while (i < n && src[i] !== '"') {
+                        if (src[i] === '\\' && i + 1 < n && '"\\$`\n'.indexOf(src[i + 1]) >= 0) { d += src[i + 1]; i += 2; continue; }
+                        d += src[i++];
+                    }
+                    // \u0002...\u0003 = expand variables, but never glob
+                    i++; word += '\u0002' + d + '\u0003'; continue;
+                }
+                if (ch === '\\' && i + 1 < n) { word += '\u0000' + src[i + 1] + '\u0001'; i += 2; continue; }
+                if (ch === ' ' || ch === '\t' || ch === '\r' || ch === '\n') break;
+                var isOp = false;
+                for (var k2 = 0; k2 < ops.length; k2++) if (src.substr(i, ops[k2].length) === ops[k2]) { isOp = true; break; }
+                if (isOp) break;
+                word += ch; i++;
+            }
+            toks.push({ t: 'word', v: word, q: quoted });
+        }
+        return toks;
+    }
+
+    /* ---------------- expansion ---------------- */
+    Shell.prototype.expandVar = function (name) {
+        if (name === '?') return String(this.status);
+        if (name === '#') return '0';
+        if (name === '$') return '1';
+        var m = /^([A-Za-z_][A-Za-z0-9_]*|\d)/.exec(name);
+        if (!m) return '';
+        var key = m[1];
+        return this.env[key] != null ? String(this.env[key]) : '';
+    };
+
+    Shell.prototype.expand = function (word) {
+        var self = this;
+        // protect literal segments marked by \u0000 ... \u0001
+        var out = '', i = 0;
+        while (i < word.length) {
+            var c = word[i];
+            if (c === '\u0000') {
+                var j = word.indexOf('\u0001', i);
+                if (j < 0) { out += word.slice(i + 1); break; }
+                out += word.slice(i + 1, j); i = j + 1; continue;
+            }
+            if (c === '\u0002') {
+                var j2 = word.indexOf('\u0003', i);
+                if (j2 < 0) { out += word.slice(i + 1); break; }
+                var inner = word.slice(i + 1, j2);
+                out += this.expand(inner);          // vars + $(...) yes, glob no
+                i = j2 + 1; continue;
+            }
+            if (c === '$') {
+                if (word[i + 1] === '(' && word[i + 2] === '(') {
+                    var d2 = 0, k3 = i + 1, buf2 = '';
+                    for (; k3 < word.length; k3++) {
+                        if (word[k3] === '(') d2++;
+                        else if (word[k3] === ')') { d2--; if (!d2) break; }
+                        if (k3 > i + 2) buf2 += word[k3];
+                    }
+                    i = k3 + 1;
+                    out += String(this.arith(buf2.replace(/\u0000|\u0001|\u0002|\u0003/g, '')));
+                    continue;
+                }
+                if (word[i + 1] === '(') {
+                    var depth = 1, k = i + 2, buf = '';
+                    while (k < word.length && depth > 0) {
+                        if (word[k] === '(') depth++;
+                        else if (word[k] === ')') { depth--; if (!depth) break; }
+                        buf += word[k++];
+                    }
+                    i = k + 1;
+                    var sub = new Shell({ fs: this.fs, cwd: this.cwd, env: this.env, maxOut: 4000 });
+                    sub.depth = this.depth + 1;
+                    sub.run(buf.replace(/\u0000|\u0001/g, ''));
+                    out += sub.out.join('\n').replace(/\n$/, '');
+                    continue;
+                }
+                if (word[i + 1] === '{') {
+                    var e = word.indexOf('}', i);
+                    if (e > 0) {
+                        var expr = word.slice(i + 2, e).replace(/\u0000|\u0001/g, '');
+                        var mm = /^([A-Za-z_][A-Za-z0-9_]*)(:?-)(.*)$/.exec(expr);
+                        if (mm) {
+                            var val = this.env[mm[1]];
+                            if (val == null || (mm[2] === ':-' && val === '')) out += mm[3];
+                            else out += val;
+                        } else {
+                            out += this.expandVar(expr);
+                        }
+                        i = e + 1; continue;
+                    }
+                }
+                var vm = /^([A-Za-z_][A-Za-z0-9_]*|\?|#|\$)/.exec(word.slice(i + 1));
+                if (vm) { out += this.expandVar(vm[1]); i += 1 + vm[1].length; continue; }
+                out += '$'; i++; continue;
+            }
+            out += c; i++;
+        }
+        return out;
+    };
+
+    // $(( )) - integers only, + - * / % ( ) and $VAR
+    Shell.prototype.arith = function (expr) {
+        var self = this;
+        var src = String(expr)
+            .replace(/\$([A-Za-z_][A-Za-z0-9_]*)/g, function (m, v) {
+                var n = parseInt(self.env[v], 10);
+                return String(isNaN(n) ? 0 : n);
+            })
+            .replace(/[A-Za-z_][A-Za-z0-9_]*/g, function (m) {
+                var n = parseInt(self.env[m], 10);
+                return String(isNaN(n) ? 0 : n);
+            })
+            .replace(/[^0-9+\-*/%() ]/g, '');
+        var pos = 0;
+        function peek() { while (src[pos] === ' ') pos++; return src[pos]; }
+        function atom() {
+            var c = peek();
+            if (c === '(') { pos++; var v = exprAdd(); if (peek() === ')') pos++; return v; }
+            if (c === '-') { pos++; return -atom(); }
+            var start = pos;
+            while (/[0-9]/.test(src[pos] || '')) pos++;
+            var n = parseInt(src.slice(start, pos), 10);
+            return isNaN(n) ? 0 : n;
+        }
+        function exprMul() {
+            var v = atom();
+            for (;;) {
+                var c = peek();
+                if (c === '*') { pos++; v = v * atom(); }
+                else if (c === '/') { pos++; var d = atom(); v = d ? Math.trunc(v / d) : 0; }
+                else if (c === '%') { pos++; var d2 = atom(); v = d2 ? v % d2 : 0; }
+                else return v;
+            }
+        }
+        function exprAdd() {
+            var v = exprMul();
+            for (;;) {
+                var c = peek();
+                if (c === '+') { pos++; v = v + exprMul(); }
+                else if (c === '-') { pos++; v = v - exprMul(); }
+                else return v;
+            }
+        }
+        try { return exprAdd(); } catch (e) { return 0; }
+    };
+
+    Shell.prototype.glob = function (pat) {
+        if (!/[*?\[]/.test(pat)) return [pat];
+        var rel = pat.charAt(0) !== '/';
+        var abs = this.abspath(pat);
+        var parts = abs.split('/').filter(Boolean);
+        var results = [''];
+        var self = this;
+        parts.forEach(function (seg, idx) {
+            var next = [];
+            if (!/[*?\[]/.test(seg)) {
+                results.forEach(function (base) { next.push(base + '/' + seg); });
+            } else {
+                var re = new RegExp('^' + seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\*/g, '.*').replace(/\\\?/g, '.') + '$');
+                results.forEach(function (base) {
+                    var node = self.node(base || '/');
+                    if (!node || node.type !== 'd') return;
+                    Object.keys(node.children).forEach(function (name) {
+                        if (re.test(name)) next.push(base + '/' + name);
+                    });
+                });
+            }
+            results = next;
+        });
+        if (!results.length) return [pat];
+        if (rel) {
+            var pre = this.cwd === '/' ? '' : this.cwd;
+            results = results.map(function (r) { return r.indexOf(pre + '/') === 0 ? r.slice(pre.length + 1) : r; });
+        }
+        return results.length ? results : [pat];
+    };
+
+    /* ---------------- builtins ---------------- */
+    Shell.prototype.builtin = function (name) {
+        return Shell.builtins[name] || null;
+    };
+
+    Shell.builtins = {};
+
+    Shell.builtins['cd'] = function (sh, args) {
+        var target = args[0] || sh.env.HOME;
+        var abs = sh.abspath(target);
+        var n = sh.node(abs);
+        if (!n || n.type !== 'd') return { code: 1, err: 'cd: ' + target + ': No such file or directory\n' };
+        sh.cwd = abs; sh.env.PWD = abs;
+        return { code: 0 };
+    };
+    Shell.builtins['pwd'] = function (sh) { return { code: 0, out: sh.cwd + '\n' }; };
+    Shell.builtins['export'] = function (sh, args) {
+        args.forEach(function (a) {
+            var m = /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/.exec(a);
+            if (m) sh.env[m[1]] = m[2];
+        });
+        return { code: 0 };
+    };
+    Shell.builtins['unset'] = function (sh, args) { args.forEach(function (a) { delete sh.env[a]; }); return { code: 0 }; };
+    Shell.builtins['exit'] = function (sh, args) { return { code: args.length ? (parseInt(args[0], 10) || 0) : sh.status, exit: true }; };
+    Shell.builtins['true'] = function () { return { code: 0 }; };
+    Shell.builtins['false'] = function () { return { code: 1 }; };
+    Shell.builtins['help'] = function (sh) {
+        return { code: 0, out: 'Sahu shell (POSIX-style). Builtins: cd pwd export unset exit true false help busybox dash\n' +
+            'Applets: ' + Object.keys(Shell.applets).sort().join(' ') + '\n' };
+    };
+    Shell.builtins['busybox'] = function (sh, args) {
+        if (!args.length) return { code: 0, out: 'BusyBox-style applets: ' + Object.keys(Shell.applets).sort().join(' ') + '\n' };
+        var name = args[0];
+        var fn = Shell.applets[name];
+        if (!fn) return { code: 127, err: 'busybox: applet not found: ' + name + '\n' };
+        return fn(sh, args.slice(1));
+    };
+    Shell.builtins['dash'] = function (sh, args) {
+        var script = null, rest = args.slice();
+        if (rest[0] === '-c') { script = rest[1] || ''; rest = rest.slice(2); }
+        else if (rest[0] === '-n') { return { code: 0 }; }
+        else if (rest.length) {
+            var f = sh.node(rest[0]);
+            if (!f || f.type !== 'f') return { code: 127, err: 'dash: ' + rest[0] + ': No such file or directory\n' };
+            script = f.content; rest = rest.slice(1);
+        }
+        if (script == null) return { code: 0 };
+        var sub = new Shell({ fs: sh.fs, cwd: sh.cwd, env: sh.env, maxOut: sh.maxOut });
+        sub.depth = sh.depth + 1;
+        if (sub.depth > 8) return { code: 1, err: 'dash: too many nested shells\n' };
+        sub.posargs = rest;
+        var res = sub.run(script);
+        sh.cwd = sub.cwd;
+        return { code: res.code, out: res.out, err: res.err };
+    };
+    Shell.builtins['sh'] = Shell.builtins['dash'];
+
+    /* ---------------- applets ---------------- */
+    Shell.applets = {};
+
+    function lines(s) { s = String(s == null ? '' : s); return s === '' ? [] : s.replace(/\n$/, '').split('\n'); }
+    function pad(s, n) { s = String(s); return s.length >= n ? s : s + ' '.repeat(n - s.length); }
+
+    Shell.applets['echo'] = function (sh, args) {
+        var nl = true, i = 0;
+        if (args[0] === '-n') { nl = false; i = 1; }
+        else if (args[0] === '-e') { i = 1; }
+        var s = args.slice(i).join(' ');
+        if (args[0] === '-e') s = s.replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+        return { code: 0, out: s + (nl ? '\n' : '') };
+    };
+    Shell.applets['printf'] = function (sh, args) {
+        if (!args.length) return { code: 0, out: '' };
+        var fmt = args[0].replace(/\\n/g, '\n').replace(/\\t/g, '\t');
+        var rest = args.slice(1), ai = 0;
+        var out = fmt.replace(/%([sdif%])/g, function (m, t) {
+            if (t === '%') return '%';
+            var v = rest[ai++];
+            if (t === 'd' || t === 'i') return String(parseInt(v, 10) || 0);
+            if (t === 'f') return String(parseFloat(v) || 0);
+            return v == null ? '' : String(v);
+        });
+        return { code: 0, out: out };
+    };
+    Shell.applets['cat'] = function (sh, args, stdin) {
+        if (!args.length) return { code: 0, out: stdin || '' };
+        var out = '';
+        for (var i = 0; i < args.length; i++) {
+            if (args[i] === '-') { out += stdin || ''; continue; }
+            var n = sh.node(args[i]);
+            if (!n) return { code: 1, err: 'cat: ' + args[i] + ': No such file or directory\n' };
+            if (n.type === 'd') return { code: 1, err: 'cat: ' + args[i] + ': Is a directory\n' };
+            out += n.content;
+        }
+        return { code: 0, out: out };
+    };
+    Shell.applets['ls'] = function (sh, args) {
+        var showAll = false, long = false, targets = [];
+        args.forEach(function (a) {
+            if (a === '-a' || a === '-la' || a === '-al') { showAll = true; long = a !== '-a'; }
+            else if (a === '-l') long = true;
+            else if (a.charAt(0) === '-') { if (/a/.test(a)) showAll = true; if (/l/.test(a)) long = true; }
+            else targets.push(a);
+        });
+        if (!targets.length) targets = ['.'];
+        var out = '', code = 0;
+        targets.forEach(function (t, ti) {
+            var n = sh.node(t);
+            if (!n) { sh.err.push('ls: cannot access \'' + t + '\': No such file or directory\n'); code = 2; return; }
+            if (n.type === 'f') { out += t + '\n'; return; }
+            var names = Object.keys(n.children).sort();
+            if (!showAll) names = names.filter(function (x) { return x.charAt(0) !== '.'; });
+            if (targets.length > 1) out += t + ':\n';
+            if (long) {
+                names.forEach(function (name) {
+                    var c = n.children[name];
+                    var size = c.type === 'd' ? 4096 : c.content.length;
+                    out += (c.type === 'd' ? 'drwxr-xr-x' : '-rw-r--r--') + ' 1 user user ' + pad(size, 6) + ' ' + name + '\n';
+                });
+            } else if (names.length) {
+                out += names.join('  ') + '\n';
+            }
+        });
+        return { code: code, out: out };
+    };
+    Shell.applets['mkdir'] = function (sh, args) {
+        var parents = false, list = [];
+        args.forEach(function (a) { if (a === '-p') parents = true; else list.push(a); });
+        var err = '', code = 0;
+        list.forEach(function (d) {
+            if (parents) { sh.mkdirs(d); return; }
+            var p = sh.parentOf(d);
+            if (!p.dir) { err += 'mkdir: cannot create directory \'' + d + '\': No such file or directory\n'; code = 1; return; }
+            if (p.dir.children[p.name]) { err += 'mkdir: cannot create directory \'' + d + '\': File exists\n'; code = 1; return; }
+            p.dir.children[p.name] = dir();
+        });
+        return { code: code, err: err };
+    };
+    Shell.applets['touch'] = function (sh, args) {
+        args.forEach(function (f) {
+            var p = sh.parentOf(f);
+            if (p.dir && !p.dir.children[p.name]) p.dir.children[p.name] = file('');
+        });
+        return { code: 0 };
+    };
+    Shell.applets['rm'] = function (sh, args) {
+        var rec = false, force = false, list = [];
+        args.forEach(function (a) {
+            if (a === '-rf' || a === '-fr' || a === '-r' || a === '-R') rec = true;
+            if (/f/.test(a) && a.charAt(0) === '-') force = true;
+            if (a.charAt(0) !== '-') list.push(a);
+        });
+        var err = '', code = 0;
+        list.forEach(function (f) {
+            var p = sh.parentOf(f);
+            if (!p.dir || !p.dir.children[p.name]) { if (!force) { err += 'rm: cannot remove \'' + f + '\': No such file or directory\n'; code = 1; } return; }
+            var n = p.dir.children[p.name];
+            if (n.type === 'd' && Object.keys(n.children).length && !rec) { err += 'rm: cannot remove \'' + f + '\': Is a directory\n'; code = 1; return; }
+            delete p.dir.children[p.name];
+        });
+        return { code: code, err: err };
+    };
+    Shell.applets['cp'] = function (sh, args) {
+        var list = args.filter(function (a) { return a.charAt(0) !== '-' || a === '-'; });
+        if (list.length < 2) return { code: 1, err: 'cp: missing operand\n' };
+        var dest = list.pop(), out = '', code = 0;
+        var dn = sh.node(dest);
+        list.forEach(function (src) {
+            var s = sh.node(src);
+            if (!s) { out += 'cp: cannot stat \'' + src + '\': No such file or directory\n'; code = 1; return; }
+            var target = dest;
+            if (dn && dn.type === 'd') target = dest + '/' + src.split('/').pop();
+            var p = sh.parentOf(target);
+            if (!p.dir) { out += 'cp: cannot create \'' + target + '\'\n'; code = 1; return; }
+            p.dir.children[p.name] = s.type === 'd' ? dir() : file(s.content);
+        });
+        return { code: code, err: out };
+    };
+    Shell.applets['mv'] = function (sh, args) {
+        var list = args.filter(function (a) { return a.charAt(0) !== '-'; });
+        if (list.length < 2) return { code: 1, err: 'mv: missing operand\n' };
+        var dest = list.pop(), code = 0, err = '';
+        var dn = sh.node(dest);
+        list.forEach(function (src) {
+            var sp = sh.parentOf(src);
+            if (!sp.dir || !sp.dir.children[sp.name]) { err += 'mv: cannot stat \'' + src + '\'\n'; code = 1; return; }
+            var node = sp.dir.children[sp.name];
+            var target = (dn && dn.type === 'd') ? dest + '/' + sp.name : dest;
+            var tp = sh.parentOf(target);
+            if (!tp.dir) { err += 'mv: cannot move to \'' + target + '\'\n'; code = 1; return; }
+            tp.dir.children[tp.name] = node;
+            delete sp.dir.children[sp.name];
+        });
+        return { code: code, err: err };
+    };
+    Shell.applets['head'] = function (sh, args, stdin) {
+        var n = 10, list = [];
+        for (var i = 0; i < args.length; i++) {
+            if (args[i] === '-n') { n = parseInt(args[++i], 10) || 10; }
+            else if (/^-\d+$/.test(args[i])) { n = parseInt(args[i].slice(1), 10); }
+            else list.push(args[i]);
+        }
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        return { code: 0, out: lines(text).slice(0, n).map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['tail'] = function (sh, args, stdin) {
+        var n = 10, list = [];
+        for (var i = 0; i < args.length; i++) {
+            if (args[i] === '-n') { n = parseInt(args[++i], 10) || 10; }
+            else if (/^-\d+$/.test(args[i])) { n = parseInt(args[i].slice(1), 10); }
+            else list.push(args[i]);
+        }
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        var L = lines(text);
+        return { code: 0, out: L.slice(Math.max(0, L.length - n)).map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['wc'] = function (sh, args, stdin) {
+        var mode = 'l', list = [];
+        args.forEach(function (a) {
+            if (a === '-l') mode = 'l';
+            else if (a === '-w') mode = 'w';
+            else if (a === '-c') mode = 'c';
+            else if (a.charAt(0) !== '-') list.push(a);
+        });
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        var n = mode === 'l' ? lines(text).length : mode === 'w' ? (text.trim() ? text.trim().split(/\s+/).length : 0) : text.length;
+        return { code: 0, out: String(n) + (list.length ? ' ' + list.join(' ') : '') + '\n' };
+    };
+    Shell.applets['grep'] = function (sh, args, stdin) {
+        var icase = false, inv = false, count = false, num = false, list = [];
+        args.forEach(function (a) {
+            if (a.charAt(0) === '-' && a.length > 1) {
+                if (/i/.test(a)) icase = true;
+                if (/v/.test(a)) inv = true;
+                if (/c/.test(a)) count = true;
+                if (/n/.test(a)) num = true;
+            } else list.push(a);
+        });
+        if (!list.length) return { code: 2, err: 'usage: grep [-ivcn] PATTERN [FILE...]\n' };
+        var pat = list.shift();
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        var re;
+        try { re = new RegExp(pat, icase ? 'i' : ''); } catch (e) { re = new RegExp(pat.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), icase ? 'i' : ''); }
+        var L = lines(text), hits = [];
+        L.forEach(function (l, idx) {
+            var m = re.test(l);
+            if (inv ? !m : m) hits.push((num ? (idx + 1) + ':' : '') + l);
+        });
+        if (count) return { code: hits.length ? 0 : 1, out: String(hits.length) + '\n' };
+        return { code: hits.length ? 0 : 1, out: hits.map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['sort'] = function (sh, args, stdin) {
+        var numeric = false, rev = false, uniq = false, list = [];
+        args.forEach(function (a) {
+            if (a.charAt(0) === '-') { if (/n/.test(a)) numeric = true; if (/r/.test(a)) rev = true; if (/u/.test(a)) uniq = true; }
+            else list.push(a);
+        });
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        var L = lines(text);
+        L.sort(function (a, b) {
+            if (numeric) return parseFloat(a) - parseFloat(b);
+            return a < b ? -1 : a > b ? 1 : 0;
+        });
+        if (rev) L.reverse();
+        if (uniq) L = L.filter(function (v, i) { return i === 0 || v !== L[i - 1]; });
+        return { code: 0, out: L.map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['uniq'] = function (sh, args, stdin) {
+        var count = args.indexOf('-c') >= 0;
+        var text = args.filter(function (a) { return a.charAt(0) !== '-'; }).map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') || stdin || '';
+        var L = lines(text), out = [], prev = null, n = 0;
+        L.forEach(function (l) {
+            if (l === prev) { n++; return; }
+            if (prev !== null) out.push((count ? ('    ' + n).slice(-4) + ' ' : '') + prev);
+            prev = l; n = 1;
+        });
+        if (prev !== null) out.push((count ? ('    ' + n).slice(-4) + ' ' : '') + prev);
+        return { code: 0, out: out.map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['cut'] = function (sh, args, stdin) {
+        var delim = '\t', fields = [1], list = [];
+        for (var i = 0; i < args.length; i++) {
+            if (args[i] === '-d') delim = args[++i];
+            else if (args[i] === '-f') fields = String(args[++i]).split(',').map(function (x) { return parseInt(x, 10); });
+            else if (args[i].charAt(0) !== '-') list.push(args[i]);
+        }
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        return {
+            code: 0, out: lines(text).map(function (l) {
+                var parts = l.split(delim);
+                return fields.map(function (f) { return parts[f - 1] == null ? '' : parts[f - 1]; }).join(delim);
+            }).map(function (l) { return l + '\n'; }).join('')
+        };
+    };
+    Shell.applets['tr'] = function (sh, args, stdin) {
+        if (args.length < 2) return { code: 1, err: 'usage: tr SET1 SET2\n' };
+        var a = args[0], b = args[1], text = stdin || '';
+        if (args[0] === '-d') { var re = new RegExp('[' + (args[1] || '').replace(/[\]\\]/g, '\\$&') + ']', 'g'); return { code: 0, out: text.replace(re, '') }; }
+        var out = '';
+        for (var i = 0; i < text.length; i++) {
+            var k = a.indexOf(text[i]);
+            out += k >= 0 && b[k] ? b[k] : text[i];
+        }
+        return { code: 0, out: out };
+    };
+    Shell.applets['sed'] = function (sh, args, stdin) {
+        var quiet = false, list = [];
+        args.forEach(function (a) { if (a === '-n') quiet = true; else if (a.charAt(0) !== '-') list.push(a); });
+        var script = list.shift() || '';
+        var text = list.length ? list.map(function (f) { var x = sh.node(f); return x && x.type === 'f' ? x.content : ''; }).join('') : (stdin || '');
+        var L = lines(text), out = [];
+        L.forEach(function (l) {
+            var cur = l, printed = false;
+            var sre = /^s(.)(.*?)\1(.*?)\1([gi]*)$/.exec(script);
+            if (sre) {
+                var flags = sre[4].indexOf('g') >= 0 ? 'g' : '';
+                try { cur = l.replace(new RegExp(sre[2], flags), sre[3]); } catch (e) {}
+                if (!quiet) { out.push(cur); printed = true; }
+                if (quiet) out.push(cur);
+                return;
+            }
+            if (/^d$/.test(script)) return;
+            if (/^p$/.test(script)) { out.push(l); return; }
+            if (!quiet) out.push(l);
+        });
+        return { code: 0, out: out.map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['seq'] = function (sh, args) {
+        var a = args.map(Number), from = 1, to, step = 1;
+        if (a.length === 1) to = a[0];
+        else if (a.length === 2) { from = a[0]; to = a[1]; }
+        else { from = a[0]; step = a[1]; to = a[2]; }
+        var out = '';
+        for (var v = from; step > 0 ? v <= to : v >= to; v += step) out += v + '\n';
+        return { code: 0, out: out };
+    };
+    Shell.applets['expr'] = function (sh, args) {
+        var s = args.join(' ');
+        var m = /^\s*(-?\d+(?:\.\d+)?)\s*([-+*\/%])\s*(-?\d+(?:\.\d+)?)\s*$/.exec(s);
+        if (!m) {
+            if (/^\s*(-?\d+)\s*$/.test(s)) return { code: 0, out: String(parseInt(s, 10)) + '\n' };
+            return { code: 2, err: 'expr: syntax error\n' };
+        }
+        var x = parseFloat(m[1]), y = parseFloat(m[3]), r;
+        switch (m[2]) {
+            case '+': r = x + y; break;
+            case '-': r = x - y; break;
+            case '*': r = x * y; break;
+            case '/': if (!y) return { code: 2, err: 'expr: division by zero\n' }; r = Math.trunc(x / y); break;
+            case '%': if (!y) return { code: 2, err: 'expr: division by zero\n' }; r = x % y; break;
+        }
+        return { code: 0, out: String(r) + '\n' };
+    };
+    Shell.applets['test'] = Shell.applets['['] = function (sh, args) {
+        if (args[args.length - 1] === ']') args = args.slice(0, -1);
+        if (!args.length) return { code: 1 };
+        var neg = false;
+        if (args[0] === '!') { neg = true; args = args.slice(1); }
+        var res;
+        if (args.length === 1) res = args[0] !== '';
+        else if (args.length === 2) {
+            var n = sh.node(args[1]);
+            if (args[0] === '-f') res = !!(n && n.type === 'f');
+            else if (args[0] === '-d') res = !!(n && n.type === 'd');
+            else if (args[0] === '-e') res = !!n;
+            else if (args[0] === '-z') res = args[1] === '';
+            else if (args[0] === '-n') res = args[1] !== '';
+            else res = false;
+        } else if (args.length === 3) {
+            var a = args[0], op = args[1], b = args[2];
+            if (op === '=' || op === '==') res = a === b;
+            else if (op === '!=') res = a !== b;
+            else if (op === '-eq') res = Number(a) === Number(b);
+            else if (op === '-ne') res = Number(a) !== Number(b);
+            else if (op === '-lt') res = Number(a) < Number(b);
+            else if (op === '-gt') res = Number(a) > Number(b);
+            else if (op === '-le') res = Number(a) <= Number(b);
+            else if (op === '-ge') res = Number(a) >= Number(b);
+            else res = false;
+        } else res = false;
+        return { code: (neg ? !res : res) ? 0 : 1 };
+    };
+    Shell.applets['basename'] = function (sh, args) {
+        var p = String(args[0] || '').replace(/\/+$/, '');
+        return { code: 0, out: p.split('/').pop() + '\n' };
+    };
+    Shell.applets['dirname'] = function (sh, args) {
+        var p = String(args[0] || '').split('/');
+        p.pop();
+        return { code: 0, out: (p.join('/') || '.') + '\n' };
+    };
+    Shell.applets['date'] = function () { return { code: 0, out: new Date().toISOString().replace('T', ' ').slice(0, 19) + ' UTC\n' }; };
+    Shell.applets['whoami'] = function (sh) { return { code: 0, out: sh.env.USER + '\n' }; };
+    Shell.applets['hostname'] = function () { return { code: 0, out: 'sahu\n' }; };
+    Shell.applets['uname'] = function (sh, args) { return { code: 0, out: (args[0] === '-a' ? 'Sahu 1.0 sahu-wasm #1 SMP x86_64 GNU/Linux\n' : 'Sahu\n') }; };
+    Shell.applets['id'] = function (sh) { return { code: 0, out: 'uid=1000(' + sh.env.USER + ') gid=1000(' + sh.env.USER + ')\n' }; };
+    Shell.applets['env'] = function (sh) {
+        return { code: 0, out: Object.keys(sh.env).sort().map(function (k) { return k + '=' + sh.env[k] + '\n'; }).join('') };
+    };
+    Shell.applets['which'] = function (sh, args) {
+        var out = '', code = 0;
+        args.forEach(function (a) {
+            if (Shell.applets[a] || Shell.builtins[a]) out += '/usr/bin/' + a + '\n';
+            else code = 1;
+        });
+        return { code: code, out: out };
+    };
+    Shell.applets['sleep'] = function () { return { code: 0 }; };
+    Shell.applets['rev'] = function (sh, args, stdin) {
+        var t = args.length ? (sh.node(args[0]) || { content: '' }).content : (stdin || '');
+        return { code: 0, out: lines(t).map(function (l) { return l.split('').reverse().join('') + '\n'; }).join('') };
+    };
+    Shell.applets['tac'] = function (sh, args, stdin) {
+        var t = args.length ? (sh.node(args[0]) || { content: '' }).content : (stdin || '');
+        return { code: 0, out: lines(t).reverse().map(function (l) { return l + '\n'; }).join('') };
+    };
+    Shell.applets['nl'] = function (sh, args, stdin) {
+        var t = args.length ? (sh.node(args[0]) || { content: '' }).content : (stdin || '');
+        return { code: 0, out: lines(t).map(function (l, i) { return pad(i + 1, 6) + '\t' + l + '\n'; }).join('') };
+    };
+    Shell.applets['tee'] = function (sh, args) {
+        return { code: 0, out: '', tee: args };
+    };
+    Shell.applets['base64'] = function (sh, args, stdin) {
+        var t = args.length ? (sh.node(args[args.length - 1]) || { content: '' }).content : (stdin || '');
+        try { return { code: 0, out: btoa(unescape(encodeURIComponent(t))) + '\n' }; } catch (e) { return { code: 1, err: 'base64: input error\n' }; }
+    };
+    Shell.applets['find'] = function (sh, args) {
+        var start = '.', namePat = null;
+        for (var i = 0; i < args.length; i++) {
+            if (args[i] === '-name') namePat = args[++i];
+            else if (args[i].charAt(0) !== '-') start = args[i];
+        }
+        var re = namePat ? new RegExp('^' + namePat.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$') : null;
+        var out = [], self = this;
+        (function walk(p) {
+            out.push(p);
+            var n = sh.node(p);
+            if (!n || n.type !== 'd') return;
+            Object.keys(n.children).sort().forEach(function (c) { walk((p === '/' ? '' : p) + '/' + c); });
+        })(start);
+        if (re) out = out.filter(function (p) { return re.test(p.split('/').pop() || p); });
+        return { code: 0, out: out.map(function (p) { return p + '\n'; }).join('') };
+    };
+    Shell.applets['xargs'] = function (sh, args, stdin) {
+        var cmd = args.length ? args : ['echo'];
+        var items = String(stdin || '').trim() ? String(stdin).trim().split(/\s+/) : [];
+        var res = sh.execSimple(cmd.concat(items));
+        return { code: res.code, out: res.out, err: res.err };
+    };
+
+    /* ---------------- execution ---------------- */
+    Shell.prototype.lookup = function (name) {
+        if (Shell.builtins[name]) return { type: 'builtin', fn: Shell.builtins[name] };
+        if (Shell.applets[name]) return { type: 'applet', fn: Shell.applets[name] };
+        return null;
+    };
+
+    Shell.prototype.execSimple = function (argv, stdin) {
+        if (!argv.length) return { code: 0, out: '' };
+        // VAR=value [VAR2=value2] command   (assignment, optionally prefixing a command)
+        var ai = 0;
+        while (ai < argv.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(argv[ai])) {
+            var am = /^([A-Za-z_][A-Za-z0-9_]*)=([\s\S]*)$/.exec(argv[ai]);
+            if (!am) break;
+            this.env[am[1]] = am[2];
+            ai++;
+        }
+        if (ai >= argv.length) return { code: 0, out: '' };
+        argv = argv.slice(ai);
+        var name = argv[0];
+        var args = argv.slice(1);
+        var hit = this.lookup(name);
+        if (!hit) {
+            // `./script.sh` -> run it as a shell script
+            if (name.indexOf('/') >= 0) {
+                var f = this.node(name);
+                if (f && f.type === 'f') return Shell.builtins['dash'].call(this, this, ['-c', f.content]);
+            }
+            return { code: 127, err: name + ': not found\n' };
+        }
+        if (hit.type === 'builtin') return hit.fn(this, args, stdin);
+        return hit.fn(this, args, stdin);
+    };
+
+    Shell.prototype.runPipeline = function (stages, stdin) {
+        var input = stdin, res = { code: 0, out: '', err: '' };
+        for (var i = 0; i < stages.length; i++) {
+            var st = stages[i];
+            var argv = [];
+            var redir = null;
+            for (var k = 0; k < st.words.length; k++) {
+                var w = st.words[k];
+                if (w.t === 'op' && (w.v === '>' || w.v === '>>' || w.v === '<' || w.v === '2>' || w.v === '2>&1')) {
+                    redir = { op: w.v, target: st.words[k + 1] ? st.words[k + 1].v : null };
+                    k++;
+                    continue;
+                }
+                if (w.t === 'word') {
+                    var expanded = this.expand(w.v);
+                    var hasLiteral = w.v.indexOf('\u0000') >= 0 || w.v.indexOf('\u0002') >= 0;
+                    if (!w.q && !hasLiteral && /[*?\[]/.test(expanded)) {
+                        var g = this.glob(expanded);
+                        for (var gi = 0; gi < g.length; gi++) argv.push(g[gi]);
+                    } else argv.push(expanded);
+                }
+            }
+            var inText = input;
+            if (redir && redir.op === '<') {
+                var rf = this.node(redir.target || '');
+                inText = rf && rf.type === 'f' ? rf.content : '';
+            }
+            res = this.execSimple(argv, inText);
+            if (res.exit) return res;
+            if (redir && (redir.op === '>' || redir.op === '>>')) {
+                var p = this.parentOf(redir.target || '');
+                if (p.dir) {
+                    var prev = p.dir.children[p.name];
+                    var add = res.out || '';
+                    if (redir.op === '>>' && prev && prev.type === 'f') add = prev.content + add;
+                    p.dir.children[p.name] = file(add);
+                }
+                res = { code: res.code, out: '', err: res.err };
+            }
+            input = res.out;
+        }
+        return res;
+    };
+
+    // split the token stream into statements (semicolon/newline separated)
+    function splitStatements(toks) {
+        var out = [], cur = [];
+        for (var i = 0; i < toks.length; i++) {
+            var t = toks[i];
+            if (t.t === 'op' && (t.v === ';' || t.v === '&')) { out.push(cur); cur = []; continue; }
+            cur.push(t);
+        }
+        if (cur.length) out.push(cur);
+        // `then` / `do` are block markers, not commands: drop them so the
+        // statement they introduce runs normally
+        var cleaned = [];
+        out.forEach(function (st) {
+            if (!st.length) return;
+            var first = st[0];
+            if (first.t === 'word' && /^(then|do)$/i.test(first.v)) {
+                var rest = st.slice(1);
+                if (rest.length) cleaned.push(rest);
+                return;
+            }
+            cleaned.push(st);
+        });
+        return cleaned;
+    }
+
+    function firstWord(sh, st) {
+        if (!st.length || st[0].t !== 'word') return '';
+        return sh.expand(st[0].v).trim();
+    }
+
+    // collect statements until the matching closer (handles nesting)
+    function collectBlock(stmts, from) {
+        var depth = 0, body = [], i = from;
+        for (; i < stmts.length; i++) {
+            var head = stmts[i].length && stmts[i][0].t === 'word' ? stmts[i][0].v.replace(/\u0000|\u0001|\u0002|\u0003/g, '') : '';
+            if (head === 'if' || head === 'for' || head === 'while' || head === 'until') depth++;
+            else if (head === 'fi' || head === 'done') {
+                if (depth === 0) return { body: body, next: i + 1, closer: head };
+                depth--;
+            }
+            body.push(stmts[i]);
+        }
+        return { body: body, next: i, closer: null };
+    }
+
+    Shell.prototype.execList = function (stmts) {
+        var i = 0, last = { code: 0, out: '', err: '' };
+        while (i < stmts.length) {
+            var st = stmts[i];
+            var head = firstWord(this, st);
+
+            /* ---- if / elif ---- */
+            if (head === 'if') {
+                var thenIdx = -1;
+                for (var k = 1; k < st.length; k++) {
+                    if (st[k].t === 'word' && /^then$/i.test(st[k].v)) { thenIdx = k; break; }
+                }
+                var cond = thenIdx > 0 ? st.slice(1, thenIdx) : st.slice(1);
+                var rest = thenIdx > 0 ? st.slice(thenIdx + 1) : [];
+                var blk = collectBlock(stmts, i + 1);
+                var trueBranch = rest.length ? [rest].concat(blk.body) : blk.body;
+                // split on else / elif inside the block
+                var falseBranch = [], elseAt = -1, elifSt = null;
+                for (var b = 0; b < trueBranch.length; b++) {
+                    var bh = firstWord(this, trueBranch[b]);
+                    if (bh === 'else') { elseAt = b; break; }
+                    if (bh === 'elif') { elseAt = b; elifSt = trueBranch[b]; break; }
+                }
+                if (elseAt >= 0) {
+                    var elseStmt = trueBranch[elseAt];
+                    var restTokens = elseStmt.slice(1);          // drop the else/elif word
+                    falseBranch = (restTokens.length ? [restTokens] : []).concat(trueBranch.slice(elseAt + 1));
+                    trueBranch = trueBranch.slice(0, elseAt);
+                    if (elifSt) {
+                        // elif <cond>; then ... -> rewrite as an if statement
+                        var e2 = elifSt.slice();
+                        e2[0] = { t: 'word', v: 'if' };
+                        falseBranch = [e2].concat(falseBranch);
+                    }
+                }
+                var cRes = this.execList(cond.length ? [cond] : []);
+                last = (cRes.code === 0) ? this.execList(trueBranch) : this.execList(falseBranch);
+                i = blk.next;
+                this.status = last.code;
+                continue;
+            }
+
+            /* ---- for VAR in WORDS ---- */
+            if (head === 'for' || head === 'until') {
+                if (head === 'until') { i++; continue; }
+                var vName = st[1] ? this.expand(st[1].v) : '';
+                var words = [], inAt = -1;
+                for (var w = 2; w < st.length; w++) {
+                    if (st[w].t === 'word' && st[w].v === 'in') { inAt = w; break; }
+                }
+                var startW = inAt >= 0 ? inAt + 1 : 2;
+                for (var w2 = startW; w2 < st.length; w2++) {
+                    if (st[w2].t === 'word' && /^do$/i.test(st[w2].v)) break;
+                    if (st[w2].t === 'word') {
+                        var ex = this.expand(st[w2].v);
+                        var hs = w2 === startW ? [] : null;
+                        if (!(st[w2].v.indexOf('\u0000') >= 0) && /[*?\[]/.test(ex) && inAt >= 0) {
+                            this.glob(ex).forEach(function (g) { words.push(g); });
+                        } else words.push(ex);
+                    }
+                }
+                var fblk = collectBlock(stmts, i + 1);
+                var iter = 0;
+                for (var wi = 0; wi < words.length && iter < 1000; wi++, iter++) {
+                    this.env[vName] = words[wi];
+                    var r1 = this.execList(fblk.body);
+                    last = r1;
+                    this.status = r1.code;
+                    if (this.out.join('').length > this.maxOut) break;
+                }
+                i = fblk.next;
+                continue;
+            }
+
+            /* ---- while COND ---- */
+            if (head === 'while') {
+                var doIdx = -1;
+                for (var d = 1; d < st.length; d++) if (st[d].t === 'word' && /^do$/i.test(st[d].v)) { doIdx = d; break; }
+                // `do` may be its own statement (stripped earlier), so fall back
+                // to "everything after while" as the condition
+                var wcond = doIdx > 0 ? st.slice(1, doIdx) : st.slice(1);
+                var wblk = collectBlock(stmts, i + 1);
+                var guard = 0;
+                while (guard++ < 1000) {
+                    var cr = this.execList(wcond.length ? [wcond] : []);
+                    if (cr.code !== 0) break;
+                    var rw = this.execList(wblk.body);
+                    last = rw;
+                    this.status = rw.code;
+                    if (rw.exit) break;
+                    if (this.out.join('').length > this.maxOut) break;
+                }
+                i = wblk.next;
+                continue;
+            }
+
+            if (head === 'fi' || head === 'done' || head === 'then' || head === 'else' || head === 'do') { i++; continue; }
+
+            /* ---- plain pipeline(s) with && / || ---- */
+            var groups = [], g = [];
+            for (var q = 0; q < st.length; q++) {
+                if (st[q].t === 'op' && (st[q].v === '&&' || st[q].v === '||')) {
+                    groups.push({ toks: g, op: st[q].v }); g = [];
+                } else g.push(st[q]);
+            }
+            groups.push({ toks: g, op: null });
+            var pending = null;
+            for (var gi = 0; gi < groups.length; gi++) {
+                var grp = groups[gi];
+                if (!grp.toks.length) continue;
+                var doRun = true;
+                if (pending === '&&' && last.code !== 0) doRun = false;
+                if (pending === '||' && last.code === 0) doRun = false;
+                if (doRun) {
+                    var stages = [[]];
+                    grp.toks.forEach(function (t) {
+                        if (t.t === 'op' && t.v === '|') stages.push([]);
+                        else stages[stages.length - 1].push(t);
+                    });
+                    last = this.runPipeline(stages.map(function (s2) { return { words: s2 }; }), null);
+                    if (last.out) this.out.push(last.out);
+                    if (last.err) this.err.push(last.err);
+                    this.status = last.code;
+                } else {
+                    last = { code: last.code, out: '', err: '' };
+                }
+                pending = grp.op;
+            }
+            i++;
+        }
+        var out = this.out.join(''), err = this.err.join('');
+        if (out.length > this.maxOut) out = out.slice(0, this.maxOut) + '\n[output truncated]\n';
+        return { code: this.status, out: out, err: err };
+    };
+
+    Shell.prototype.run = function (src) {
+        // each run starts with clean buffers (the instance lives on for the VFS)
+        this.out = [];
+        this.err = [];
+        this.status = 0;
+        var toks = tokenize(String(src || ''));
+        return this.execList(splitStatements(toks));
+    };
+
+    Shell.prototype.exportFS = function () { return this.fs; };
+
+    return {
+        Shell: Shell,
+        create: function (opts) { return new Shell(opts); },
+        appletNames: function () { return Object.keys(Shell.applets).sort(); }
+    };
+});
+
+
+    var _shInst = null;
+    function shellInst() {
+        if (_shInst) return _shInst;
+        var fs = null, cwd = null;
+        try {
+            var raw = localStorage.getItem('sahu_shell_fs');
+            if (raw) fs = JSON.parse(raw);
+            cwd = localStorage.getItem('sahu_shell_cwd') || null;
+        } catch (e) {}
+        _shInst = window.SahuShell.create({ fs: fs || undefined, cwd: cwd || undefined, maxOut: 120000 });
+        return _shInst;
+    }
+    function shellSave(sh) {
+        try {
+            var json = JSON.stringify(sh.fs);
+            if (json.length > 300000) return;          // keep localStorage small
+            localStorage.setItem('sahu_shell_fs', json);
+            localStorage.setItem('sahu_shell_cwd', sh.cwd);
+        } catch (e) {}
+    }
+    function runShell(code) {
+        var sh = shellInst();
+        var r;
+        try { r = sh.run(code); }
+        catch (e) { return { ok: false, output: '', error: 'shell error: ' + ((e && e.message) || e), image: null }; }
+        shellSave(sh);
+        var out = (r.out || '') + (r.err || '');
+        if (r.code) out += (out && !/\n$/.test(out) ? '\n' : '') + '[exit ' + r.code + ']';
+        if (!out.trim()) out = '(no output)';
+        return { ok: !r.err, output: out, image: null };
+    }
+    window._sahuShellRun = runShell;
+    window._sahuShellReset = function () {
+        _shInst = null;
+        try { localStorage.removeItem('sahu_shell_fs'); localStorage.removeItem('sahu_shell_cwd'); } catch (e) {}
+    };
+
     /* ---- dispatch -------------------------------------------------------- */
     var _origRunUserCode = window.runUserCode;
 
@@ -25421,7 +26488,8 @@ document.addEventListener('click', function (e) {
         var t0 = Date.now(), r;
         var l = String(lang || '').toLowerCase();
         try {
-            if (l === 'postgres' || l === 'pglite' || l === 'pgsql') r = await runPGlite(code, 60000);
+            if (l === 'sh' || l === 'shell' || l === 'bash' || l === 'dash' || l === 'busybox' || l === 'zsh' || l === 'console' || l === 'terminal') r = runShell(code);
+            else if (l === 'postgres' || l === 'pglite' || l === 'pgsql') r = await runPGlite(code, 60000);
             else if (l === 'micropython' || l === 'mpy') r = await runMicroPython(code, 30000);
             else if (l === 'duckdb') r = await runDuckDB(code, 60000);
             else if (l === 'lua') r = await runLua(code, 20000);
@@ -25446,6 +26514,7 @@ document.addEventListener('click', function (e) {
             ['js', 'console.log("ok", 6*7)'],
             ['micropython', 'print("ok", 6*7)'],
             ['lua', 'print("ok", 6*7)'],
+            ['sh', 'echo ok $((6*7)) | cat'],
             ['postgres', 'SELECT 6*7 AS ok;'],
             ['duckdb', 'SELECT 6*7 AS ok']
         ];

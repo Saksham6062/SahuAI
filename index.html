@@ -16586,14 +16586,26 @@ function buildSearchLoopPrompt() {
     lines.push('STYLE: In answers and files you may freely use emojis, markdown tables (| A | B |) to compare or contrast things, **bold**, headings (#, ##), and <font face=\"Georgia\" color=\"#c026d3\" size=\"4\">font spans</font> for different fonts and colors. Do NOT wrap markdown tables or FILE blocks inside code fences - output them as plain text.');
     if (has('web_browse')) lines.push('BROWSE: <url> - browse a page: quick content summary plus the links it contains for further browsing.');
     if (has('browser_use')) lines.push(
-        'BROWSER: <url> - open a page in the in-page browser (the Web Engine panel the user can see) and get its readable text plus its links back. ' +
-        'Add a selector to dig into one part: BROWSER: <url> | <css selector>. ' +
+        'BROWSER: <url> - open a page and get its readable text plus its links back. ' +
+        'Add a selector to dig into one part: BROWSER: <url> | <css selector>. BROWSER: about:blank opens an empty tab. ' +
         'Use BROWSER when the answer depends on what a SPECIFIC page says (prices, results, tables, docs); use SEARCH when you still need to find the page. ' +
         'One BROWSER call per page, then read the text - do not repeat the same URL. ' +
-        'If the page cannot be opened (CORS, login wall, JS-only), say so and fall back to READ: or the search snippet. ' +
-        'Related: SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text. ' +
-        'When the app is running as the browser extension, BROWSER opens a REAL tab (you get the rendered page, logged-in content included) and SCREENSHOT captures that real tab.'
+        'SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text.\n' +
+        'HOW BROWSER WORKS DEPENDS ON HOW THE APP IS RUNNING - read the BROWSER CONTROL line below before you answer anything about tabs:\n' +
+        '  * BROWSER CONTROL: ACTIVE (the app is installed as the browser extension - Chrome, Edge, Brave, Opera, Orion by Kagi, Kiwi; on Windows, macOS, Linux, Android or iOS). ' +
+        'BROWSER opens a REAL tab in the browser the user is actually using right now, waits for it to finish loading, and reads the rendered page - JavaScript, cookies and logged-in content included. ' +
+        'SCREENSHOT captures that real tab, exactly as the user sees it. In this mode you CAN open pages and tabs in the user\'s browser - never reply that you cannot.\n' +
+        '  * BROWSER CONTROL: NOT AVAILABLE (the page is simply hosted - a plain web page, a home-screen shortcut, or a browser without extension support such as Chrome on iOS). ' +
+        'You cannot open tabs in the user\'s browser. BROWSER then only opens the in-app Web Engine panel and scrapes the page, and SCREENSHOT uses the thum.io service. ' +
+        'Say that plainly once, and suggest installing the extension if they want real tabs.'
     );
+    // the model must know which of the two it is in - decided at runtime
+    try {
+        var _extOn = (typeof _sahuExtAvailable === 'function') && _sahuExtAvailable();
+        lines.push(_extOn
+            ? 'BROWSER CONTROL: ACTIVE - you are running inside the browser extension. BROWSER: opens a real tab in the user\'s own browser (any OS, any Chromium browser incl. Orion and Kiwi), reads the rendered page and SCREENSHOT captures that tab. You CAN open pages/tabs in their browser - never say you cannot.'
+            : 'BROWSER CONTROL: NOT AVAILABLE - this is a hosted page, so you cannot open tabs in the user\'s browser. BROWSER: only opens the in-app Web Engine panel and scrapes; if the user wants a real tab, tell them to install the extension.');
+    } catch (e) {}
     // ---- v15 NO-BACKEND SKILL PACK directives ----
     if (has('chart_studio')) lines.push('CHARTS / DIAGRAMS / INFOGRAPHICS - to render any chart, diagram or infographic, output ONE fenced block: ```echarts <full ECharts option JSON>``` for charts (bar, line, pie, scatter, radar, heatmap), ```mermaid <mermaid code>``` for diagrams (flowchart, sequence, mind map, gantt, ER, class) or ```infographic {"title":"...","items":[{"label":"...","value":"...","hint":"..."}]} ``` for KPI-style infographic cards. Each renders as a real interactive card with PNG download and an edit button. JSON must be valid (no comments, no trailing commas). Prefer these fenced blocks over matplotlib for anything the user will look at; matplotlib stays for data you must compute yourself.');
     if (has('weather')) lines.push('WEATHER: <place> - REAL live weather for any place on Earth (Open-Meteo): current conditions + 3-day forecast, returned as exact numbers plus a weather card for the user. Use it for EVERY weather question, trip suggestion or outfit/planning answer that depends on weather.');
@@ -18085,7 +18097,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                 ? [...text.matchAll(/BROWSE:\s*(https?:\/\/\S+)/gi)].map(m => m[1].replace(/[)`\]]+$/, '')) : [];
             // v38: BROWSER: <url> [| selector] - drives the in-page Web Engine
             const browsers = skillsOn('browser_use')
-                ? [...text.matchAll(/BROWSER:\s*(https?:\/\/\S+)(?:\s*\|\s*([^\n`]+))?/gi)]
+                ? [...text.matchAll(/BROWSER:\s*((?:https?:\/\/|about:)\S+)(?:\s*\|\s*([^\n`]+))?/gi)]
                     .map(m => ({ url: m[1].replace(/[)`\]]+$/, ''), sel: (m[2] || '').trim() })) : [];
             // v15: MCP tools - Current Date + Calculator (keyless, instant)
             const dates = skillsOn('mcp_date')
@@ -18209,6 +18221,19 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             for (const bItem of browsers) {
                 if (toolRuns >= MAX_TOOL_RUNS) break;
                 const u = bItem.url;
+                if (/^about:/i.test(u)) {
+                    // a blank tab makes sense only in the extension
+                    if (typeof _sahuExtAvailable === 'function' && _sahuExtAvailable()) {
+                        pageTasks.push(async () => {
+                            const r = await _sahuExtCall('sahu-tab-open', { url: u });
+                            addTrace(`<i class="fas fa-window-maximize text-sky-500 mr-1"></i><span class="font-medium">Browser:</span> ${escapeHtml(u)}`);
+                            return r && r.ok ? `[BROWSER] ${u}\nOpened an empty tab in the user's browser.` : `[BROWSER] ${u}\nCould not open a tab: ${(r && r.error) || 'unknown'}`;
+                        });
+                    } else {
+                        parts.push(`[BROWSER] ${u}\nCannot open a tab in the user's browser: this page is not running as the extension.`);
+                    }
+                    continue;
+                }
                 if (visitedUrls.has(u)) { parts.push(`[BROWSER] ${u}\nAlready opened this page earlier.`); continue; }
                 visitedUrls.add(u);
                 pageTasks.push(async () => {

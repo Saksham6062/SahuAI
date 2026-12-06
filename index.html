@@ -15873,11 +15873,17 @@ window._sahuExtCall = _sahuExtCall;
 async function _sahuExtBrowse(url) {
     const open = await _sahuExtCall('sahu-tab-open', { url: url });
     if (!open || !open.ok) return { ok: false, error: (open && open.error) || 'could not open a tab' };
+    if (open.blank) {
+        return {
+            ok: false, tabId: open.tabId, blank: true,
+            error: 'the browser opened a tab but stayed on about:blank (this engine blocks extension navigation)'
+        };
+    }
     const read = await _sahuExtCall('sahu-tab-read', { tabId: open.tabId });
     if (!read || !read.ok || !read.data) {
-        return { ok: false, tabId: open.tabId, error: (read && read.error) || 'could not read the page' };
+        return { ok: false, tabId: open.tabId, url: open.url, error: (read && read.error) || 'could not read the page' };
     }
-    return { ok: true, tabId: open.tabId, loaded: open.loaded, data: read.data };
+    return { ok: true, tabId: open.tabId, loaded: open.loaded, url: open.url, data: read.data };
 }
 
 function _sahuLinkLine(l) {
@@ -18310,7 +18316,9 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                                 (links ? '\n\nLinks on this page:\n' + links : '') +
                                 '\nTAB: opened in a real browser tab the user can see.';
                         }
-                        panelNote = '\nTAB: could not be opened or read (' + (ext.error || 'unknown') + '). Falling back to scraping.';
+                        panelNote = ext.blank
+                            ? '\nTAB: the browser opened a tab but left it BLANK - this engine does not let the extension navigate it. The user sees an empty tab, not the page. Say that plainly.'
+                            : '\nTAB: could not be opened or read (' + (ext.error || 'unknown') + '). Falling back to scraping.';
                     }
                     try {
                         // open the panel FIRST so the user sees the browser even if

@@ -62,8 +62,38 @@ chrome.runtime.onMessage.addListener(function (msg, sender, respond) {
 
       if (msg.type === 'sahu-tab-open') {
         var tab = await chrome.tabs.create({ url: msg.url, active: msg.active !== false });
-        var loaded = await waitForLoad(tab.id, msg.timeout || 25000);
-        respond({ ok: true, tabId: tab.id, loaded: loaded });
+        var tabId = tab.id;
+
+        // Some engines (Orion on iOS is one) ignore the url on create and hand
+        // back a blank tab. Set it explicitly, then confirm.
+        async function currentUrl() {
+          try { var t = await chrome.tabs.get(tabId); return t && (t.url || t.pendingUrl || ''); }
+          catch (e) { return ''; }
+        }
+        var u = await currentUrl();
+        var blank = !u || u === 'about:blank' || u.indexOf('Start Page') !== -1;
+        if (blank && msg.url && msg.url !== 'about:blank') {
+          await new Promise(function (r) { setTimeout(r, 250); });
+          try { await chrome.tabs.update(tabId, { url: msg.url }); } catch (e) {}
+        }
+
+        var loaded = await waitForLoad(tabId, msg.timeout || 25000);
+        var finalUrl = await currentUrl();
+
+        // still blank? one more explicit navigation before giving up
+        if ((!finalUrl || finalUrl === 'about:blank') && msg.url && msg.url !== 'about:blank') {
+          try { await chrome.tabs.update(tabId, { url: msg.url }); } catch (e) {}
+          await new Promise(function (r) { setTimeout(r, 1200); });
+          finalUrl = await currentUrl();
+        }
+
+        respond({
+          ok: true,
+          tabId: tabId,
+          loaded: loaded,
+          url: finalUrl,
+          blank: !finalUrl || finalUrl === 'about:blank'
+        });
         return;
       }
 

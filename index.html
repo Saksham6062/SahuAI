@@ -15793,6 +15793,20 @@ window.sahuShotDownload = async function (u) {
     }
 };
 
+// v39: links come back in three shapes ({text,url}, {title,url}, plain string) -
+// the old formatter printed "undefined -> undefined" for the second kind
+function _sahuLinkLine(l) {
+    try {
+        if (!l) return '';
+        if (typeof l === 'string') return l;
+        const u = l.url || l.href || l.link || l.u || '';
+        const t = (l.text || l.title || l.label || l.name || u || '').toString().replace(/\s+/g, ' ').trim();
+        if (!u) return '';
+        return (t && t !== u ? t + ' -> ' : '') + u;
+    } catch (e) { return ''; }
+}
+window._sahuLinkLine = _sahuLinkLine;
+
 async function _sahuScreenshotTool(rawArg, ctx, opts) {
     opts = opts || {};
     var arg = String(rawArg || '').trim();
@@ -18132,7 +18146,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     addTrace(`<i class="fas fa-compass text-cyan-500 mr-1"></i><span class="font-medium">Browse:</span> ${escapeHtml(host)}`);
                     const page = await scrapePageContent(u, 'browse');
                     addTrace(`<span class="ml-4">${page.ok ? page.text.length + ' chars, ' + page.links.length + ' links' : 'could not open'}</span>`);
-                    const linkList = page.links.slice(0, 10).map(l => `- ${l.text} -> ${l.url}`).join('\n');
+                    const linkList = page.links.slice(0, 10).map(l => '- ' + _sahuLinkLine(l)).filter(x => x.length > 2).join('\n');
                     return `[BROWSE] ${u}${page.title && page.title !== u ? ' (title: ' + page.title + ')' : ''}\n${page.ok ? page.text + (linkList ? '\nLinks on this page:\n' + linkList : '') : 'Could not open this page.'}`;
                 });
             }
@@ -18150,14 +18164,19 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     addTrace(`<i class="fas fa-window-maximize text-sky-500 mr-1"></i><span class="font-medium">Browser:</span> ${escapeHtml(host)}`);
                     let panelNote = '';
                     try {
+                        // open the panel FIRST so the user sees the browser even if
+                        // the fetch then fails (CORS / login wall / JS-only page)
+                        if (window.SahuWeb && window.SahuWeb.open) { try { window.SahuWeb.open(); } catch (e) {} }
                         if (typeof window._sahuWebFetchRun === 'function') {
                             const pr = await window._sahuWebFetchRun(u + (bItem.sel ? '\n' + bItem.sel : ''), 'webfetch');
-                            panelNote = pr && pr.ok ? ' (opened in the Web Engine panel)' : ' (panel could not load it)';
+                            panelNote = (pr && pr.ok)
+                                ? '\nPANEL: the page IS open in the Web Engine panel the user can see.'
+                                : '\nPANEL: the panel is open but the page itself could NOT be loaded inside it (CORS, login wall or JS-only). The user does NOT see the page - do NOT say you opened it.';
                         }
-                    } catch (e) {}
+                    } catch (e) { panelNote = '\nPANEL: could not be opened.'; }
                     const page = await scrapePageContent(u, 'browse');
                     addTrace(`<span class="ml-4">${page.ok ? page.text.length + ' chars, ' + page.links.length + ' links' : 'could not open'}${panelNote}</span>`);
-                    const linkList = page.links.slice(0, 12).map(l => `- ${l.text} -> ${l.url}`).join('\n');
+                    const linkList = page.links.slice(0, 12).map(l => '- ' + _sahuLinkLine(l)).filter(x => x.length > 2).join('\n');
                     return `[BROWSER] ${u}${page.title && page.title !== u ? ' (title: ' + page.title + ')' : ''}${bItem.sel ? ' [selector: ' + bItem.sel + ']' : ''}\n` +
                         (page.ok ? page.text + (linkList ? '\n\nLinks on this page:\n' + linkList : '') : 'Could not open this page (CORS, login wall or JS-only). Try READ: or the search snippet.') +
                         (panelNote ? '\n' + panelNote.trim() : '');

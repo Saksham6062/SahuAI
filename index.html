@@ -6214,10 +6214,11 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <i class="fas fa-bolt text-yellow-500"></i>
                                 <span>Fast Search</span>
                             </button>
-                            <!-- v16: real status of every code sandbox -->
-                            <button onclick="toggleToolsMenu(); setTimeout(function(){ sahuSandboxSelfTest(); }, 150);" class="tools-action-item">
-                                <i class="fas fa-vials text-rose-500"></i>
-                                <span>Sandbox check</span>
+                            <!-- v41: the sandbox self-test entry became the Browser:
+                                 it opens the app in a visual browser -->
+                            <button onclick="toggleToolsMenu(); setTimeout(function(){ sahuOpenBrowser(); }, 150);" class="tools-action-item">
+                                <i class="fas fa-window-maximize text-sky-500"></i>
+                                <span>Browser</span>
                             </button>
                             <!-- v15: "Artifacts" renamed to "Task" mode (same engine underneath) -->
                             <button onclick="setTaskMode('artifacts'); toggleToolsMenu();" class="tools-action-item">
@@ -15772,6 +15773,30 @@ window.sahuShotView = function (imgUrl, pageUrl) {
         document.body.appendChild(d);
     } catch (e) {}
 };
+// v41: "Browser" menu item - show the app itself in a visual browser.
+// In the extension that is a real tab in the user's own browser; on a hosted
+// page it is the in-app Web Engine panel, which renders the page visually.
+window.sahuOpenBrowser = function () {
+    try {
+        const appUrl = location.href.split('#')[0];
+        if (typeof _sahuExtAvailable === 'function' && _sahuExtAvailable()) {
+            _sahuExtCall('sahu-tab-open', { url: appUrl }).then(function (r) {
+                if (!r || !r.ok) {
+                    try { if (window.SahuWeb && window.SahuWeb.open) window.SahuWeb.open(); } catch (e) {}
+                    if (typeof showToast === 'function') showToast('Could not open a tab - opened the in-app browser', 'error');
+                }
+            });
+            return;
+        }
+        if (window.SahuWeb && window.SahuWeb.open) window.SahuWeb.open();
+        if (typeof window._sahuWebFetchRun === 'function') {
+            window._sahuWebFetchRun(appUrl, 'webfetch').catch(function () {});
+        }
+    } catch (e) {
+        try { if (window.SahuWeb && window.SahuWeb.open) window.SahuWeb.open(); } catch (err) {}
+    }
+};
+
 window.sahuShotClose = function () {
     const d = document.getElementById('sahuShotOverlay');
     if (d) d.remove();

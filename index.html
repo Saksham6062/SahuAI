@@ -26741,7 +26741,10 @@ document.addEventListener('click', function (e) {
 
     var V86_MJS   = "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/libv86.mjs";
     var V86_WASM  = "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/v86.wasm";
-    var SEABIOS   = "https://raw.githubusercontent.com/copy/v86/master/bios/seabios.bin";
+    // pinned to a commit SHA: the old /master/ URL would break the whole VM
+    // the day copy/v86 moves or renames that file, and raw.githubusercontent
+    // rate-limits. jsDelivr serves the same bytes with CORS and a cache.
+    var SEABIOS   = "https://cdn.jsdelivr.net/gh/copy/v86@3d290f2fcdde31e41a70374fc87fc6ba19bc6849/bios/seabios.bin";
     var CMDLINE   = "console=ttyS0 rdinit=/init loglevel=4";
 
     var PROMPT = "sahu:v86$ ";

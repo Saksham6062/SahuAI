@@ -22092,6 +22092,27 @@ function updateHeaderActionBtn() {
 (function() {
     function box() { return document.getElementById('inputBox'); }
 
+    // v35: the composer must expand on ANY tap, whatever happened to the
+    // element (it is moved between the chat bar and the search bar, so a
+    // listener bound at init can end up on a stale parent). This delegated
+    // pointerdown runs on every tap and cannot be lost.
+    try {
+        document.addEventListener('pointerdown', function (e) {
+            var b = document.getElementById('inputBox');
+            if (!b || !b.contains(e.target)) return;
+            if (!b.classList.contains('collapsed')) return;
+            b.classList.remove('collapsed');
+            try { window.__sahuExpandedAt = Date.now(); } catch (err) {}
+            var ta = document.getElementById('userInput');
+            if (ta) setTimeout(function () { try { ta.focus(); } catch (err) {} }, 0);
+        }, true);
+        document.addEventListener('touchstart', function (e) {
+            var b = document.getElementById('inputBox');
+            if (!b || !b.contains(e.target)) return;
+            if (b.classList.contains('collapsed')) b.classList.remove('collapsed');
+        }, { capture: true, passive: true });
+    } catch (e) {}
+
     function isBusy() {
         try {
             var ta = document.getElementById('userInput');
@@ -22109,15 +22130,23 @@ function updateHeaderActionBtn() {
         return false;
     }
 
+    var _expandedAt = 0;
     function collapseBar() {
         var b = box();
         if (!b || isBusy()) return;
+        // v35: never fold the bar straight back after a tap - the focusout that
+        // follows a touch used to collapse it again within 10ms, so a tap looked
+        // like it did nothing
+        if (Date.now() - _expandedAt < 700) return;
+        var ta = document.getElementById('userInput');
+        if (ta && String(ta.value || '').trim()) return;
         b.classList.add('collapsed');
     }
 
     function expandBar(focus) {
         var b = box();
         if (!b) return;
+        _expandedAt = Date.now();
         b.classList.remove('collapsed');
         if (focus) {
             var ta = document.getElementById('userInput');

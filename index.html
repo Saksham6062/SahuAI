@@ -15669,6 +15669,61 @@ function _ogImageFromHtml(html, baseUrl) {
     return null;
 }
 
+/* ---- v17: SCREENSHOT: <url> - a live capture of any page ----------------
+   Browsers cannot screenshot a cross-origin page, so this hands the URL to a
+   keyless capture service and shows the returned image in a card:
+     primary  image.thum.io   (no key, renders on demand)
+     fallback api.microlink.io (no key, embed=screenshot.url returns the PNG)
+   The model cannot see the pixels - the card is for the user.            */
+function _shotUrl(u, full) {
+    return full
+        ? 'https://image.thum.io/get/fullpage/1200/noanimate/' + u
+        : 'https://image.thum.io/get/width/1200/crop/800/noanimate/' + u;
+}
+function _shotFallback(u) {
+    return 'https://api.microlink.io/?url=' + encodeURIComponent(u) + '&screenshot=true&meta=false&embed=screenshot.url';
+}
+function _shotClean(raw) {
+    var u = String(raw || '').trim().replace(/^[<("']+|[>)"']+$/g, '');
+    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+    try {
+        var p = new URL(u);
+        if (p.protocol !== 'http:' && p.protocol !== 'https:') return null;
+        var h = p.hostname.toLowerCase();
+        if (h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || /\.local$/.test(h) ||
+            /^10\./.test(h) || /^192\.168\./.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h)) return null;
+        return p.toString();
+    } catch (e) { return null; }
+}
+async function _sahuScreenshotTool(rawArg, ctx, opts) {
+    opts = opts || {};
+    var arg = String(rawArg || '').trim();
+    // the [full] flag arrives in the request metadata; the word "full" in the
+    // argument is a second way to ask for it
+    var full = !!(opts && opts.full) || /\bfull(page)?\b/i.test(arg);
+    arg = arg.replace(/^\s*\[\s*(full|fullpage)\s*\]\s*/i, '');
+    var url = _shotClean(arg);
+    if (!url) return '[SCREENSHOT] not a usable http(s) URL: "' + String(rawArg).slice(0, 80) + '". Give a public page, e.g. SCREENSHOT: https://example.com';
+    var host = '';
+    try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {}
+    var img = _shotUrl(url, full);
+    var fb = _shotFallback(url);
+    var html = '<div class="v80-card" style="margin:8px 0;overflow:hidden;">' +
+        '<div class="v80-card-h"><i class="fas fa-camera-retro"></i> Live screenshot \u00b7 ' + escapeHtml(host) + (full ? ' \u00b7 full page' : '') + '</div>' +
+        '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="display:block;">' +
+        '<img src="' + escapeAttr(img) + '" alt="Live screenshot of ' + escapeAttr(host) + '" loading="lazy" ' +
+        'style="display:block;width:100%;height:auto;background:var(--bg-secondary,#f3f4f6);" ' +
+        "onerror=\"this.onerror=null;this.src='" + escapeAttr(fb) + "';\">" +
+        '</a>' +
+        '<div class="v80-card-f" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' +
+        '<span>captured live \u00b7 image.thum.io</span>' +
+        '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="margin-left:auto;">open page \u2197</a></div></div>';
+    if (ctx && ctx.addTrace) { try { ctx.addTrace(html); } catch (e) {} }
+    return '[SCREENSHOT] A live screenshot of ' + url + ' (' + host + ') was captured and shown to the user as an image card' +
+        (full ? ' (full page)' : '') + '. You cannot see the image itself - do NOT describe what it shows, guess its content, ' +
+        'or claim to have looked at the page. Refer to it in one line at most (e.g. "screenshot above") and answer from text you actually have.';
+}
+
 async function _thumbForUrl(url, timeoutMs) {
     // youtube links carry their own poster
     const yt = String(url).match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/)([A-Za-z0-9_-]{6,})/);
@@ -20554,7 +20609,7 @@ function _sahuV80Extract(text, on) {
     const push = (k, a, extra) => { const key = k + '::' + JSON.stringify(a); if (seen.has(key)) return; seen.add(key); reqs.push({ k: k, a: a, x: extra || {} }); };
     const bare = String(text || '').replace(/```[\s\S]*?```/g, (m) => '\n'.repeat((m.match(/\n/g) || []).length));
     const lines = bare.split(/\n/);
-    const DIR = /^[\s\-*_>#`]*(WEATHER|CONVERT|SPEAK|IMGSEARCH|PLACES|STOCK|READ_FILE|FIND_IN_FILES|PDFEDIT|SUMMARIZE|REMIND|NOTED|AUDIT|MEMORY|BRIEF)\b/i;
+    const DIR = /^[\s\-*_>#`]*(WEATHER|CONVERT|SPEAK|IMGSEARCH|PLACES|STOCK|READ_FILE|FIND_IN_FILES|PDFEDIT|SUMMARIZE|REMIND|NOTED|AUDIT|MEMORY|BRIEF|SCREENSHOT)\b/i;
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         let m;
@@ -20563,6 +20618,10 @@ function _sahuV80Extract(text, on) {
         if ((m = line.match(/^[\s\-*_>#`]*SPEAK\s*:\s*(.+)$/i))) { if (on('speak')) push('speak', m[1].trim()); continue; }
         if ((m = line.match(/^[\s\-*_>#`]*IMGSEARCH\s*:\s*(.+)$/i))) { if (on('image_search')) push('imgsearch', m[1].trim()); continue; }
         if ((m = line.match(/^[\s\-*_>#`]*IMG\s*:\s*(.+)$/i))) { if (on('image_gen')) push('img', m[1].trim()); continue; }
+        if ((m = line.match(/^[\s\-*_>#`]*SCREENSHOT\s*(?:\[\s*(?:full|fullpage)\s*\])?\s*:\s*(.+)$/i))) {
+            if (on('web_browse') || on('web_fetch')) push('screenshot', m[1].trim(), { full: /\[\s*full/i.test(m[0]) });
+            continue;
+        }
         if ((m = line.match(/^[\s\-*_>#`]*PLACES\s*:\s*(.+)$/i))) { if (on('places')) push('places', m[1].trim()); continue; }
         if ((m = line.match(/^[\s\-*_>#`]*STOCK\s*:\s*(.+)$/i))) { if (on('stock_snapshot')) push('stock', m[1].trim()); continue; }
         if ((m = line.match(/^[\s\-*_>#`]*READ_FILE\s*:\s*(.+)$/i))) { if (on('file_reader')) push('read_file', m[1].trim()); continue; }
@@ -20616,6 +20675,7 @@ async function _sahuV80Run(req, ctx) {
         case 'img': return await _sahuImgTool(req.a, ctx);
         case 'imgsearch': return await _sahuImgSearchTool(req.a, ctx);
         case 'places': return await _sahuPlacesTool(req.a, ctx);
+        case 'screenshot': return await _sahuScreenshotTool(req.a, ctx, req.x);
         case 'stock': return await _sahuStockTool(req.a, ctx);
         case 'read_file': return _sahuReadFileTool(req.a);
         case 'find_in_files': return _sahuFindInFilesTool(req.a);
@@ -24089,6 +24149,7 @@ try {
                 L.push('DuckDB: fence the SQL in ```duckdb - an analytics engine (DuckDB-WASM) for CSV/Parquet-scale questions: GROUP BY over large data, window functions, PIVOT, read_csv_auto. Heavy first load (~30 MB) - only use it when the user wants real analytical SQL.');
                 L.push('MicroPython: fence Python in ```micropython when a script is small and must start instantly (0.4 MB, milliseconds) - plain Python 3 with micro libraries only; no numpy/pandas. Use ```python (Pyodide) whenever the user needs numpy, pandas, matplotlib or pip packages.');
                 L.push('Lua: fence Lua 5.4 in ```lua - a real Lua VM (Wasmoon, 130 kB) for Lua snippets, game logic, Neovim/Config style code.');
+                L.push('SCREENSHOT: <url> - a live screenshot of any public web page, rendered as an image card the user can see (thum.io, keyless, with a Microlink fallback). Use it when the user asks to see what a site looks like right now. Add [full] for the whole page: SCREENSHOT [full]: <url>. You cannot see the captured image yourself - never describe its contents.');
                 L.push('Shell: fence commands in ```sh - a POSIX/dash-compatible shell with a real virtual filesystem that persists between messages. Supports pipes, > >> < redirection, && || ;, $VAR, $(...), $(( )), if/then/else/fi, for..in..do..done, while..do..done, globs and exit codes. Applets: ls cat cp mv rm mkdir touch grep sed sort uniq cut tr wc head tail find seq expr test date env which basename dirname rev tac nl base64 tee. `busybox <applet>` and `dash -c "<script>"` both work; `busybox` alone lists every applet. Use it for file wrangling, text pipelines and shell scripting - it runs instantly with no download.');
                 L.push('SQL: <statement> - REAL SQLite execution in your browser (sql.js, keyless). FIRST load data with SQL[load=<attached file>]: <tablename> - any attached CSV becomes a real table (XLSX loads its first sheet, JSON arrays work too; column types are inferred). Then run any SQLite: SELECT with JOIN/GROUP BY/window functions, CREATE TABLE, INSERT, EXPLAIN QUERY PLAN. The database persists for the whole session; several SQL lines run sequentially (load -> query -> refine chains work). Results return as real rows.');
             }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SahuAI - Manthan Agent",
-  "version": "15.0.0",
-  "description": "Manthan Agent v15 - AI chat, live search, images, videos and sandboxed code. Click the toolbar icon to open the app in a tab.",
+  "version": "15.1.0",
+  "description": "Manthan Agent v15 - AI chat, live search and a real browser: the app can open a tab, read the rendered page and screenshot it.",
   "minimum_chrome_version": "88",
   "action": {
     "default_title": "Open SahuAI",
@@ -22,6 +22,6 @@
   "background": {
     "service_worker": "background.js"
   },
-  "permissions": [],
-  "host_permissions": []
+  "permissions": ["tabs", "scripting", "activeTab"],
+  "host_permissions": ["<all_urls>"]
 }

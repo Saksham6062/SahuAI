@@ -15795,6 +15795,36 @@ window.sahuShotDownload = async function (u) {
 
 // v39: links come back in three shapes ({text,url}, {title,url}, plain string) -
 // the old formatter printed "undefined -> undefined" for the second kind
+// v40: when the page runs INSIDE the extension, it can drive a real browser
+// tab (open -> read the rendered DOM -> capture a true screenshot).
+function _sahuExtAvailable() {
+    try {
+        return !!(window.chrome && chrome.runtime && chrome.runtime.id && chrome.runtime.sendMessage);
+    } catch (e) { return false; }
+}
+function _sahuExtCall(type, payload) {
+    return new Promise(function (resolve) {
+        try {
+            chrome.runtime.sendMessage(Object.assign({ type: type }, payload || {}), function (r) {
+                resolve(r || { ok: false, error: 'no response' });
+            });
+        } catch (e) { resolve({ ok: false, error: String(e) }); }
+    });
+}
+window._sahuExtAvailable = _sahuExtAvailable;
+window._sahuExtCall = _sahuExtCall;
+
+// open a real tab, wait for it, read it
+async function _sahuExtBrowse(url) {
+    const open = await _sahuExtCall('sahu-tab-open', { url: url });
+    if (!open || !open.ok) return { ok: false, error: (open && open.error) || 'could not open a tab' };
+    const read = await _sahuExtCall('sahu-tab-read', { tabId: open.tabId });
+    if (!read || !read.ok || !read.data) {
+        return { ok: false, tabId: open.tabId, error: (read && read.error) || 'could not read the page' };
+    }
+    return { ok: true, tabId: open.tabId, loaded: open.loaded, data: read.data };
+}
+
 function _sahuLinkLine(l) {
     try {
         if (!l) return '';
@@ -15818,6 +15848,29 @@ async function _sahuScreenshotTool(rawArg, ctx, opts) {
     if (!url) return '[SCREENSHOT] not a usable http(s) URL: "' + String(rawArg).slice(0, 80) + '". Give a public page, e.g. SCREENSHOT: https://example.com';
     var host = '';
     try { host = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {}
+    // v40: in the extension, capture the REAL rendered tab (cookies, logins and
+    // all) instead of asking thum.io to render it
+    if (typeof _sahuExtAvailable === 'function' && _sahuExtAvailable()) {
+        try {
+            var openRes = await _sahuExtCall('sahu-tab-open', { url: url });
+            if (openRes && openRes.ok) {
+                var shot = await _sahuExtCall('sahu-tab-shot', { tabId: openRes.tabId });
+                if (shot && shot.ok && shot.dataUrl) {
+                    var htmlExt = '<div class="v80-card" style="margin:8px 0;overflow:hidden;">' +
+                        '<div class="v80-card-h"><i class="fas fa-camera-retro"></i> Live screenshot \u00b7 ' + escapeHtml(host) + ' (real tab)</div>' +
+                        '<div role="button" tabindex="0" onclick="sahuShotView(this.querySelector(\'img\').src,\'' + escapeAttr(url) + '\')" style="display:block;cursor:zoom-in;">' +
+                        '<img src="' + escapeAttr(shot.dataUrl) + '" alt="Live screenshot of ' + escapeAttr(host) + '" style="display:block;width:100%;height:auto;">' +
+                        '</div>' +
+                        '<div class="v80-card-f" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' +
+                        '<span>captured from the real tab</span>' +
+                        '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="margin-left:auto;">open page \u2197</a></div></div>';
+                    if (ctx && ctx.addTrace) { try { ctx.addTrace(htmlExt); } catch (e) {} }
+                    return '[SCREENSHOT] A real screenshot of ' + url + ' (' + host + ') was captured from an actual browser tab and shown to the user. ' +
+                        'You cannot see the image itself - do not describe it. Refer to it in one line at most.';
+                }
+            }
+        } catch (e) {}
+    }
     var img = _shotUrl(url, full);
     var fb = _shotFallback(url);
     var html = '<div class="v80-card" style="margin:8px 0;overflow:hidden;">' +
@@ -16538,7 +16591,8 @@ function buildSearchLoopPrompt() {
         'Use BROWSER when the answer depends on what a SPECIFIC page says (prices, results, tables, docs); use SEARCH when you still need to find the page. ' +
         'One BROWSER call per page, then read the text - do not repeat the same URL. ' +
         'If the page cannot be opened (CORS, login wall, JS-only), say so and fall back to READ: or the search snippet. ' +
-        'Related: SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text.'
+        'Related: SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text. ' +
+        'When the app is running as the browser extension, BROWSER opens a REAL tab (you get the rendered page, logged-in content included) and SCREENSHOT captures that real tab.'
     );
     // ---- v15 NO-BACKEND SKILL PACK directives ----
     if (has('chart_studio')) lines.push('CHARTS / DIAGRAMS / INFOGRAPHICS - to render any chart, diagram or infographic, output ONE fenced block: ```echarts <full ECharts option JSON>``` for charts (bar, line, pie, scatter, radar, heatmap), ```mermaid <mermaid code>``` for diagrams (flowchart, sequence, mind map, gantt, ER, class) or ```infographic {"title":"...","items":[{"label":"...","value":"...","hint":"..."}]} ``` for KPI-style infographic cards. Each renders as a real interactive card with PNG download and an edit button. JSON must be valid (no comments, no trailing commas). Prefer these fenced blocks over matplotlib for anything the user will look at; matplotlib stays for data you must compute yourself.');
@@ -18163,6 +18217,21 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     setBusy('Browser: ' + host);
                     addTrace(`<i class="fas fa-window-maximize text-sky-500 mr-1"></i><span class="font-medium">Browser:</span> ${escapeHtml(host)}`);
                     let panelNote = '';
+                    // v40: inside the extension a REAL tab beats the panel
+                    if (typeof _sahuExtAvailable === 'function' && _sahuExtAvailable()) {
+                        addTrace(`<span class="ml-4">opening a real browser tab…</span>`);
+                        const ext = await _sahuExtBrowse(u);
+                        if (ext.ok && ext.data) {
+                            const d = ext.data;
+                            const links = (d.links || []).slice(0, 12).map(l => '- ' + _sahuLinkLine(l)).filter(x => x.length > 2).join('\n');
+                            addTrace(`<span class="ml-4">${(d.text || '').length} chars, ${(d.links || []).length} links (real tab)</span>`);
+                            return `[BROWSER] ${u}${d.title ? ' (title: ' + d.title + ')' : ''}\n` +
+                                (d.text || '(the page rendered but had no readable text)') +
+                                (links ? '\n\nLinks on this page:\n' + links : '') +
+                                '\nTAB: opened in a real browser tab the user can see.';
+                        }
+                        panelNote = '\nTAB: could not be opened or read (' + (ext.error || 'unknown') + '). Falling back to scraping.';
+                    }
                     try {
                         // open the panel FIRST so the user sees the browser even if
                         // the fetch then fails (CORS / login wall / JS-only page)

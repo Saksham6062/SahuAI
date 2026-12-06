@@ -8452,6 +8452,9 @@ const SEARCH_ENGINES_CONFIG = {
     commons: { name: 'Wikimedia Commons (images)', type: 'api', endpoint: 'https://commons.wikimedia.org/w/api.php' },
     openverse: { name: 'Openverse (images)', type: 'api', endpoint: 'https://api.openverse.org' },
     exa: { name: 'Exa (MCP, keyless)', type: 'api', endpoint: 'https://mcp.exa.ai/mcp' },
+    // v18: Firecrawl - keyless POST /v2/search (daily per-IP credit cap).
+    // The same service also powers the page-reader leg below (/v2/scrape).
+    firecrawl: { name: 'Firecrawl (keyless)', type: 'api', endpoint: 'https://api.firecrawl.dev/v2/search' },
     wikipedia: { name: 'Wikipedia', type: 'api', endpoint: 'https://en.wikipedia.org/w/api.php' },
     reddit: { name: 'Reddit', type: 'api', endpoint: 'https://www.reddit.com/search.json' },
     google: { name: 'Google', type: 'searx', bang: '!g' },
@@ -8497,12 +8500,12 @@ const SEARCH_ENGINE_CATEGORIES = {
     // SEARCH[social] / SEARCH[standard] / SEARCH[privacy] etc. keep working
     // exactly as before (the settings list just renders them once, under
     // Best - see the _rendered dedupe in renderSearchEngines).
-    best: ['tinyfish', 'keenable', 'exa', 'commons', 'openverse', 'duckduckgo_lite', 'wikipedia', 'facebook', 'youtube', 'instagram'],
+    best: ['tinyfish', 'keenable', 'exa', 'firecrawl', 'commons', 'openverse', 'duckduckgo_lite', 'wikipedia', 'facebook', 'youtube', 'instagram'],
     social: ['reddit', 'facebook', 'instagram', 'twitter', 'youtube'],
     privacy: ['duckduckgo_lite', 'duckduckgo', 'brave', 'startpage'],
     standard: ['tinyfish', 'google', 'bing', 'yahoo', 'baidu', 'yandex'],
     productivity: ['wikipedia', 'grokipedia', 'ernie', 'github', 'linkedin'],
-    other: ['openlibrary', 'crossref', 'wikidata', 'arxiv', 'dictionary', 'keenable', 'exa', 'commons', 'openverse']
+    other: ['openlibrary', 'crossref', 'wikidata', 'arxiv', 'dictionary', 'keenable', 'exa', 'firecrawl', 'commons', 'openverse']
 };
 const SEARCH_CATEGORY_NAMES = { best: '⭐ Best (no SearXNG - direct)', social: 'Social Media', privacy: 'Privacy search engines', standard: 'Standard search engines', productivity: 'Productivity', other: 'Other' };
 
@@ -11686,6 +11689,32 @@ async function searchWeb(query, enginesOverride, engineLimits, forceEngines) {
                                 date: r.date || null
                             })).filter(r => r.link && r.link.startsWith('http'));
                         }
+                    }
+                } catch (e) {}
+                return [];
+            });
+        } else if (key === 'firecrawl') {
+            // v18: Firecrawl keyless search - POST /v2/search with a JSON body
+            // (no key needed, daily per-IP credit cap). Returns data[] with
+            // url/title/description; markdown is trimmed to a snippet.
+            promises.push(async () => {
+                try {
+                    const _fcRes = await fetch('https://api.firecrawl.dev/v2/search', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ query: query, limit: Math.min(_engCap('firecrawl'), 20) })
+                    });
+                    if (_fcRes.ok) {
+                        const _fcD = await _fcRes.json();
+                        const _rows = (_fcD && Array.isArray(_fcD.data)) ? _fcD.data
+                                   : (_fcD && Array.isArray(_fcD.results) ? _fcD.results : []);
+                        return _rows.map(r => ({
+                            title: String(r.title || r.url || 'Result').substring(0, 200),
+                            link: r.url || '',
+                            snippet: String(r.description || r.snippet || r.markdown || '')
+                                .replace(/[#*_`>|]/g, ' ').replace(/\s+/g, ' ').trim().substring(0, 300),
+                            source: 'Firecrawl'
+                        })).filter(r => r.link && r.link.indexOf('http') === 0);
                     }
                 } catch (e) {}
                 return [];
@@ -16810,6 +16839,48 @@ async function scrapePageContent(url, mode) {
             }
         }
     } catch (e) {}
+    // v18: Jina Reader leg - https://r.jina.ai/<url> returns clean markdown
+    // for any page, keyless (20 RPM per IP) and CORS-open. Highest quality
+    // text of any leg here, so it runs before the generic proxies. Skipped
+    // for raw FETCH, which must return the page's own bytes.
+    if (mode !== 'fetch') {
+        try {
+            const _jRes = await fetch('https://r.jina.ai/' + url, {
+                headers: { 'Accept': 'text/plain', 'X-Return-Format': 'markdown' }
+            });
+            if (_jRes.ok) {
+                let _jText = await _jRes.text();
+                if (_jText && _jText.trim().length > 40) {
+                    const _tm = _jText.match(/^Title:\s*(.+)$/m);
+                    const _jTitle = _tm ? _tm[1].trim() : url;
+                    _jText = _jText.replace(/^(Title|URL Source|Published Time|Markdown Content|Warning):[^\n]*\n/gm, '').trim();
+                    return { ok: true, title: _jTitle, text: _jText.substring(0, cap), links: [] };
+                }
+            }
+        } catch (e) {}
+        // v18: Firecrawl scrape leg - POST /v2/scrape, keyless with a daily
+        // per-IP credit cap. Returns data.markdown + metadata.title.
+        try {
+            const _fcRes = await fetch('https://api.firecrawl.dev/v2/scrape', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: url, formats: ['markdown'], onlyMainContent: true })
+            });
+            if (_fcRes.ok) {
+                const _fc = await _fcRes.json();
+                const _fd = (_fc && _fc.data) || {};
+                const _fcText = _fd.markdown || _fd.content || '';
+                if (_fcText && _fcText.trim().length > 40) {
+                    return {
+                        ok: true,
+                        title: (_fd.metadata && _fd.metadata.title) || url,
+                        text: _fcText.substring(0, cap),
+                        links: []
+                    };
+                }
+            }
+        } catch (e) {}
+    }
     // v6: scrape/fetch/browse chain = the FULL v15 keyless proxy set
     // (corsproxy.io + r.jina.ai reader + allorigins + codetabs). No API
     // keys, no sign-ups; every leg fails fast into the next so CORS-locked
@@ -24149,6 +24220,7 @@ try {
                 L.push('DuckDB: fence the SQL in ```duckdb - an analytics engine (DuckDB-WASM) for CSV/Parquet-scale questions: GROUP BY over large data, window functions, PIVOT, read_csv_auto. Heavy first load (~30 MB) - only use it when the user wants real analytical SQL.');
                 L.push('MicroPython: fence Python in ```micropython when a script is small and must start instantly (0.4 MB, milliseconds) - plain Python 3 with micro libraries only; no numpy/pandas. Use ```python (Pyodide) whenever the user needs numpy, pandas, matplotlib or pip packages.');
                 L.push('Lua: fence Lua 5.4 in ```lua - a real Lua VM (Wasmoon, 130 kB) for Lua snippets, game logic, Neovim/Config style code.');
+                L.push('Page readers: READ/FETCH/BROWSE go through Jina Reader (r.jina.ai, keyless markdown, 20 RPM) and Firecrawl (/v2/scrape, keyless daily credit cap) before any proxy, so page text is clean. SEARCH[firecrawl]: <query> runs Firecrawl keyless search; it is also part of SEARCH[best].');
                 L.push('SCREENSHOT: <url> - a live screenshot of any public web page, rendered as an image card the user can see (thum.io, keyless, with a Microlink fallback). Use it when the user asks to see what a site looks like right now. Add [full] for the whole page: SCREENSHOT [full]: <url>. You cannot see the captured image yourself - never describe its contents.');
                 L.push('Shell: fence commands in ```sh - a POSIX/dash-compatible shell with a real virtual filesystem that persists between messages. Supports pipes, > >> < redirection, && || ;, $VAR, $(...), $(( )), if/then/else/fi, for..in..do..done, while..do..done, globs and exit codes. Applets: ls cat cp mv rm mkdir touch grep sed sort uniq cut tr wc head tail find seq expr test date env which basename dirname rev tac nl base64 tee. `busybox <applet>` and `dash -c "<script>"` both work; `busybox` alone lists every applet. Use it for file wrangling, text pipelines and shell scripting - it runs instantly with no download.');
                 L.push('SQL: <statement> - REAL SQLite execution in your browser (sql.js, keyless). FIRST load data with SQL[load=<attached file>]: <tablename> - any attached CSV becomes a real table (XLSX loads its first sheet, JSON arrays work too; column types are inferred). Then run any SQLite: SELECT with JOIN/GROUP BY/window functions, CREATE TABLE, INSERT, EXPLAIN QUERY PLAN. The database persists for the whole session; several SQL lines run sequentially (load -> query -> refine chains work). Results return as real rows.');

@@ -3287,6 +3287,16 @@
             font-size: var(--ai-font-size, 1.3125rem) !important; line-height: 1.7; }
         .ai-eagle { width: 1.25rem; height: 1rem; flex: 0 0 auto; object-fit: contain; }
 
+        /* v44: one-tap "open in a new tab" - the only path that works when the
+           browser refuses extension navigation (Orion on iOS, for example) */
+        .open-tab-card {
+            display: inline-flex; align-items: center; gap: 0.45rem;
+            margin: 0.4rem 0 0.2rem; padding: 0.6rem 1rem;
+            border-radius: 999px; background: var(--accent); color: #fff;
+            font-size: 0.85rem; font-weight: 650; text-decoration: none;
+        }
+        .open-tab-card:active { opacity: 0.85; }
+
         /* v36: full-screen screenshot viewer */
         #sahuShotOverlay {
             position: fixed; inset: 0; z-index: 9999; background: rgba(12, 14, 20, 0.96);
@@ -18319,6 +18329,12 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                         panelNote = ext.blank
                             ? '\nTAB: the browser opened a tab but left it BLANK - this engine does not let the extension navigate it. The user sees an empty tab, not the page. Say that plainly.'
                             : '\nTAB: could not be opened or read (' + (ext.error || 'unknown') + '). Falling back to scraping.';
+                        // v44: give the user one tap that always works - a real
+                        // link card (window.open is blocked without a gesture on iOS)
+                        try {
+                            addTrace('<a class="open-tab-card" href="' + escapeAttr(u) + '" target="_blank" rel="noopener">' +
+                                '<i class="fas fa-arrow-up-right-from-square"></i> Open ' + escapeHtml(host) + ' in a new tab</a>');
+                        } catch (e) {}
                     }
                     try {
                         // open the panel FIRST so the user sees the browser even if

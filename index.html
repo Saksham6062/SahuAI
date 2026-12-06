@@ -41,7 +41,7 @@
     <script src="https://cdn.jsdelivr.net/npm/fuse.js@6.6.2"></script>
     <script src="https://cdn.jsdelivr.net/npm/string-similarity@4.0.4/umd/string-similarity.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/lz-string@1.5.0/libs/lz-string.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/pyodide/v15/full/pyodide.js"></script>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.28.0/full/pyodide.js"></script>
     <!-- v15 bugfix: dead html2canvas-pro dependency removed (never called). -->
     <!-- v15 security: DOMPurify sanitizes all model output HTML (XSS bugfix). -->
     <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
@@ -3117,6 +3117,7 @@
         body.mode-search-ui .aggregator-response { border: none; background: transparent; padding: 0; }
         body.mode-search-ui .stage-btn { display: none; }
         body.mode-search-ui .sahu-search-header { display: block; }
+        body.mode-search-ui.search-tab-ai .sahu-search-header { display: none !important; }
         .sahu-search-header { text-align: center; padding: 0.35rem 0 0.15rem; }
         body.mode-search-ui .discovery-grid { display: grid; }
         body.mode-search-ui #defaultWelcomeContent { display: none; }
@@ -6187,6 +6188,11 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <i class="fas fa-bolt text-yellow-500"></i>
                                 <span>Fast Search</span>
                             </button>
+                            <!-- v16: real status of every code sandbox -->
+                            <button onclick="toggleToolsMenu(); setTimeout(function(){ sahuSandboxSelfTest(); }, 150);" class="tools-action-item">
+                                <i class="fas fa-vials text-rose-500"></i>
+                                <span>Sandbox check</span>
+                            </button>
                             <!-- v15: "Artifacts" renamed to "Task" mode (same engine underneath) -->
                             <button onclick="setTaskMode('artifacts'); toggleToolsMenu();" class="tools-action-item">
                                 <i class="fas fa-list-check text-cyan-500"></i>
@@ -8950,8 +8956,7 @@ function updateMode(mode) {
     
     if (mode === 'search') {
         document.body.classList.add('mode-search-ui');
-        const searchHeader = document.getElementById('sahuSearchHeader');
-        if (searchHeader) searchHeader.style.display = 'block';
+        sahuSyncSearchHeader();
         // v30: the composer sits at the top of the Discover feed too
         try { if (_lastSearchTab !== 'ai') _placeComposer('top'); } catch (e) {}
         if (state.messages.length === 0) {
@@ -13072,16 +13077,16 @@ function formatMarkdown(text, sources = null) {
         if (_isBig) {
             const _l = String(lang).toLowerCase();
             const _pvK = ({ html: 'html', react: 'react', jsx: 'react', tsx: 'react' })[_l] || 'code';
-            const _icoMap = { html: 'fab fa-html5', react: 'fab fa-react', jsx: 'fab fa-react', tsx: 'fab fa-react', python: 'fab fa-python', py: 'fab fa-python', javascript: 'fab fa-js', js: 'fab fa-js', java: 'fab fa-java', css: 'fab fa-css3-alt', json: 'fas fa-code', sql: 'fas fa-database' };
-            const _colMap = { html: '#e34f26', react: '#61dafb', jsx: '#61dafb', tsx: '#61dafb', python: '#3776ab', py: '#3776ab', javascript: '#d9a500', js: '#d9a500', java: '#f89820', css: '#264de4' };
+            const _icoMap = { html: 'fab fa-html5', react: 'fab fa-react', jsx: 'fab fa-react', tsx: 'fab fa-react', python: 'fab fa-python', py: 'fab fa-python', javascript: 'fab fa-js', js: 'fab fa-js', java: 'fab fa-java', css: 'fab fa-css3-alt', json: 'fas fa-code', sql: 'fas fa-database', postgres: 'fas fa-database', pglite: 'fas fa-database', duckdb: 'fas fa-database', lua: 'fas fa-moon', micropython: 'fab fa-python', mpy: 'fab fa-python' };
+            const _colMap = { html: '#e34f26', react: '#61dafb', jsx: '#61dafb', tsx: '#61dafb', python: '#3776ab', py: '#3776ab', javascript: '#d9a500', js: '#d9a500', java: '#f89820', css: '#264de4', postgres: '#336791', pglite: '#336791', duckdb: '#fff000', lua: '#000080', micropython: '#2b2728', mpy: '#2b2728' };
             const _icon = _icoMap[_l] || 'fas fa-file-code';
             const _color = _colMap[_l] || 'var(--accent)';
             const _t = String(code).match(/<title>([^<]{1,60})<\/title>/i);
             const _dispName = (_t && _t[1].trim()) ? _t[1].trim() : (({ html: 'HTML file', react: 'React app', jsx: 'React app', tsx: 'React app', python: 'Python script', javascript: 'JavaScript file' })[_l] || (String(lang).toUpperCase() + ' file'));
-            const _extMap = { html: 'html', react: 'jsx', jsx: 'jsx', tsx: 'tsx', javascript: 'js', js: 'js', python: 'py', py: 'py', java: 'java', c: 'c', cpp: 'cpp', cs: 'cs', php: 'php', ruby: 'rb', rb: 'rb', go: 'go', rust: 'rs', rs: 'rs', swift: 'swift', kotlin: 'kt', sql: 'sql', sh: 'sh', bash: 'sh', css: 'css', json: 'json', xml: 'xml', md: 'md' };
+            const _extMap = { html: 'html', react: 'jsx', jsx: 'jsx', tsx: 'tsx', javascript: 'js', js: 'js', python: 'py', py: 'py', java: 'java', c: 'c', cpp: 'cpp', cs: 'cs', php: 'php', ruby: 'rb', rb: 'rb', go: 'go', rust: 'rs', rs: 'rs', swift: 'swift', kotlin: 'kt', sql: 'sql', sh: 'sh', bash: 'sh', css: 'css', json: 'json', xml: 'xml', md: 'md', postgres: 'sql', pglite: 'sql', duckdb: 'sql', lua: 'lua', micropython: 'py', mpy: 'py' };
             const _fname = ((_t && _t[1].trim()) ? _t[1].trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') : 'index') + '.' + (_extMap[_l] || 'txt');
             const _kb = (String(code).length / 1024).toFixed(1) + ' kB';
-            const _runBig = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', js: 'js', javascript: 'js', runjs: 'js' })[_l];
+            const _runBig = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', js: 'js', javascript: 'js', runjs: 'js', postgres: 'postgres', pgsql: 'postgres', pglite: 'postgres', duckdb: 'duckdb', lua: 'lua', micropython: 'micropython', mpy: 'micropython' })[_l];
             window.__sahuPvReg = window.__sahuPvReg || {};
             window.__sahuPvReg[id] = { kind: _pvK, code: code, title: _dispName };
             window.__sahuFileReg = window.__sahuFileReg || {};
@@ -13099,7 +13104,7 @@ function formatMarkdown(text, sources = null) {
                             <span class="sahufile-sub">Code · ${escapeHtml(String(lang).toUpperCase())} · ${_lineCount} lines · ${_kb}</span>
                         </span>
                         <span class="sahufile-btns">
-                            ${_runBig ? `<button title="Run in sandbox" onclick="event.stopPropagation();sahuRunCode('${id}')"><i class="fas fa-play"></i></button>` : ''}
+                            ${_runBig ? `<button title="Run in Terminal" onclick="event.stopPropagation();sahuRunCode('${id}')"><i class="fas fa-play"></i></button>` : ''}
                             <button title="Copy code" onclick="event.stopPropagation();sahuFileCopy('${id}')"><i class="fas fa-copy"></i></button>
                             <button title="Download" onclick="event.stopPropagation();sahuFileDownload('${id}')"><i class="fas fa-download"></i> Download</button>
                         </span>
@@ -13118,7 +13123,7 @@ function formatMarkdown(text, sources = null) {
             </button>
         `;
         
-        const _runLang = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', run_py: 'python', js: 'js', javascript: 'js', runjs: 'js', run_js: 'js' })[String(lang).toLowerCase()];
+        const _runLang = ({ python: 'python', py: 'python', python3: 'python', runpython: 'python', run_py: 'python', js: 'js', javascript: 'js', runjs: 'js', run_js: 'js', postgres: 'postgres', pgsql: 'postgres', pglite: 'postgres', duckdb: 'duckdb', lua: 'lua', micropython: 'micropython', mpy: 'micropython' })[String(lang).toLowerCase()];
         if (_runLang) {
             window.__sahuCodeReg = window.__sahuCodeReg || {};
             window.__sahuCodeReg[id] = { code: code, lang: _runLang };
@@ -15940,11 +15945,26 @@ function _dockTabs(st) {
     } catch (e) {}
 }
 
+// v16: the big "Manthan Search" title is hidden on the AI tab (the AI
+// Overview has its own header) and kept on All/Images/Videos/Web.
+function sahuSyncSearchHeader() {
+    try {
+        const el = document.getElementById('sahuSearchHeader');
+        const inSearch = document.body.classList.contains('mode-search-ui');
+        const aiTab = (_lastSearchTab === 'ai');
+        document.body.classList.toggle('search-tab-ai', inSearch && aiTab);
+        if (!el) return;
+        el.style.display = (inSearch && !aiTab) ? 'block' : 'none';
+    } catch (e) {}
+}
+window.sahuSyncSearchHeader = sahuSyncSearchHeader;
+
 function setSearchTab(tab, key) {
     const st = _searchStates[key || _liveSearchKey];
     if (!st) return;
     st.tab = tab;
     _lastSearchTab = tab;                 // remembered for the next search
+    sahuSyncSearchHeader();
     // v19: AI Mode is the only place the overview stays open - going back to
     // All/Images/Videos/Web folds it to the collapsed preview
     st.aiExpanded = (tab === 'ai');
@@ -16272,7 +16292,7 @@ const SAHU_SKILLS = [
     { id: 'web_search', name: 'Web Search',   icon: 'fa-search',   color: 'blue',   desc: 'Searches the web with your enabled search engines and collects the results.' },
     { id: 'web_scrape', name: 'Web Scraping', icon: 'fa-spider',   color: 'purple', desc: 'Opens any web page and extracts its full readable text for deep reading.' },
     { id: 'web_fetch',  name: 'Web Fetching', icon: 'fa-download', color: 'green',  desc: 'Fetches the raw content of any URL (page text, markdown or JSON).' },
-    { id: 'run_code', name: 'Code Interpreter', icon: 'fa-terminal', color: 'amber', desc: 'Gives the model a real sandboxed code interpreter: Python 3 (Pyodide) and JavaScript with npm packages (esm.sh). It can run code, see the output and iterate.' },
+    { id: 'run_code', name: 'Code Interpreter', icon: 'fa-terminal', color: 'amber', desc: 'Gives the model a real sandboxed code interpreter: Python 3 (Pyodide), MicroPython, JavaScript with npm packages (esm.sh), Lua 5.4, Postgres (PGlite) and DuckDB analytics SQL. It can run code, see the output and iterate.' },
     { id: 'make_files', name: 'File Creation', icon: 'fa-file-export', color: 'rose', desc: 'The model can create downloadable files: pdf, pptx, xlsx, docx, md, txt, csv and json - with fonts, tables and emojis.' },
     { id: 'live_preview', name: 'Live Preview', icon: 'fa-bolt', color: 'emerald', desc: 'HTML and React apps the model writes open in a real live preview window - sandboxed, with console output, phone/desktop width, refresh and open-in-tab.' },
     { id: 'skill_creator', name: 'Skill Creator', icon: 'fa-wand-magic-sparkles', color: 'violet', desc: 'Ask the model to create a new skill (MAKESKILL block) - it is saved with its own on/off toggle in Settings > Skills and taught to every model.' },
@@ -16838,10 +16858,15 @@ function extractRunnableCode(text) {
         const lang = String(m[1] || '').toLowerCase();
         const py = ['runpython', 'run-python', 'run_py', 'pyrun'].indexOf(lang) >= 0;
         const js = ['runjs', 'run-js', 'run_js', 'jsrun'].indexOf(lang) >= 0;
-        if (!py && !js) continue;
+        // v16: the four new sandboxes are auto-runnable the same way
+        const extra = { runpostgres: 'postgres', 'run-postgres': 'postgres', runpg: 'postgres', runpglite: 'postgres',
+                        runmicropython: 'micropython', 'run-micropython': 'micropython', runmpy: 'micropython',
+                        runduckdb: 'duckdb', 'run-duckdb': 'duckdb',
+                        runlua: 'lua', 'run-lua': 'lua' }[lang];
+        if (!py && !js && !extra) continue;
         const code = (m[2] || '').replace(/\s+$/, '');
         if (!code.trim()) continue;
-        out.push({ lang: py ? 'python' : 'js', code: code });
+        out.push({ lang: extra || (py ? 'python' : 'js'), code: code });
         if (out.length >= 8) break;
     }
     return out;
@@ -16920,8 +16945,20 @@ const _V64_PY_WORKER_SRC = [
     "  try {",
     "    if (!_py) {",
     "      _send({ id: d.id, type: 'status', text: 'loading Python runtime (first run only, ~10s)...' });",
-    "      importScripts('https://cdn.jsdelivr.net/pyodide/v15/full/pyodide.js');",
-    "      _py = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v15/full/' });",
+    "      const PY_URL = 'https://cdn.jsdelivr.net/pyodide/v0.28.0/full/pyodide.js';",
+    "      const PY_DIR = 'https://cdn.jsdelivr.net/pyodide/v0.28.0/full/';",
+    "      let _loadErr = '';",
+    "      try { importScripts(PY_URL); } catch (e1) {",
+    "        _loadErr = String((e1 && e1.message) || e1);",
+    "        try {",
+    "          const _r = await fetch(PY_URL, { cache: 'force-cache' });",
+    "          if (!_r.ok) throw new Error('HTTP ' + _r.status);",
+    "          (0, eval)(await _r.text());",
+    "          _loadErr = '';",
+    "        } catch (e2) { _loadErr += ' / fetch: ' + String((e2 && e2.message) || e2); }",
+    "      }",
+    "      if (typeof loadPyodide !== 'function') throw new Error('could not load pyodide.js from the CDN (' + _loadErr + ')');",
+    "      _py = await loadPyodide({ indexURL: PY_DIR });",
     "      _py.runPython('import sys\\nif \"_sahu_plot_b64\" not in dir():\\n    import io, base64\\n    def _sahu_plot_b64():\\n        if \"matplotlib.pyplot\" not in sys.modules:\\n            return None\\n        try:\\n            import matplotlib.pyplot as plt\\n            if not plt.get_fignums():\\n                return None\\n            buf = io.BytesIO()\\n            plt.savefig(buf, format=\"png\", dpi=110, bbox_inches=\"tight\")\\n            plt.close(\"all\")\\n            return base64.b64encode(buf.getvalue()).decode()\\n        except Exception:\\n            return None');",
     "      _send({ id: d.id, type: 'status', text: 'Python ready' });",
     "    }",
@@ -16970,6 +17007,15 @@ function _v64RunPyWorker(code, timeoutMs) {
             }
         };
         w.addEventListener('message', onMsg);
+        // v16: without this, a worker that cannot load the runtime hung until
+        // the 120 s timeout and reported "timed out" instead of the real reason.
+        w.addEventListener('error', (ev) => {
+            if (done) return;
+            done = true;
+            try { w.removeEventListener('message', onMsg); } catch (e) {}
+            _v64KillPyWorker();
+            resolve({ ok: false, output: '', error: 'Python sandbox failed to start: ' + String((ev && ev.message) || 'unknown error') });
+        });
         setTimeout(() => {
             if (!done) {
                 done = true;
@@ -16988,28 +17034,46 @@ function _v64RunJsWorker(code, timeoutMs) {
     return new Promise((resolve) => {
         const logs = [];
         let done = false;
+        // v16: the preamble is 9 lines - subtract it so a reported error line
+        // matches the line the user actually wrote.
+        const PREAMBLE = 9;
         const src = [
             "const __send = (t, x) => self.postMessage({ t: t, x: x });",
-            "const __fmt = (a) => a.map((v) => { try { return typeof v === 'string' ? v : JSON.stringify(v); } catch (e) { return String(v); } }).join(' ');",
+            "const __fmt = (a) => a.map((v) => { try { return typeof v === 'string' ? v : (typeof v === 'function' ? String(v) : JSON.stringify(v)); } catch (e) { return String(v); } }).join(' ');",
             "console.log = (...a) => __send('log', __fmt(a));",
             "console.info = (...a) => __send('log', __fmt(a));",
+            "console.debug = (...a) => __send('log', __fmt(a));",
             "console.warn = (...a) => __send('log', '[warn] ' + __fmt(a));",
             "console.error = (...a) => __send('log', '[error] ' + __fmt(a));",
+            "console.table = (...a) => __send('log', __fmt(a));",
+            "console.dir = (...a) => __send('log', __fmt(a));",
             code,
             "__send('done', '');"
         ].join('\n');
-        let w;
+        let w, blobUrl = null;
         try {
-            w = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })), { type: 'module' });
+            blobUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+            w = new Worker(blobUrl, { type: 'module' });
         } catch (e) { resolve({ ok: false, output: '', error: 'could not start JS sandbox: ' + e.message }); return; }
-        const finish = (r) => { if (done) return; done = true; clearTimeout(timer); try { w.terminate(); } catch (e) {} resolve(r); };
+        const finish = (r) => {
+            if (done) return;
+            done = true;
+            clearTimeout(timer);
+            try { w.terminate(); } catch (e) {}
+            // v16: the blob URL used to leak on every Run
+            try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {}
+            resolve(r);
+        };
         const timer = setTimeout(() => finish({ ok: false, output: logs.join('\n'), error: 'Execution timed out after ' + Math.round(timeoutMs / 1000) + 's.' }), timeoutMs);
         w.onmessage = (e) => {
             const d = e.data || {};
             if (d.t === 'log') logs.push(String(d.x));
             else if (d.t === 'done') finish({ ok: true, output: logs.join('\n'), image: null });
         };
-        w.onerror = (e) => finish({ ok: false, output: logs.join('\n'), error: String((e && e.message) || e) });
+        w.onerror = (e) => {
+            const line = (e && e.lineno) ? (e.lineno - PREAMBLE) : 0;
+            finish({ ok: false, output: logs.join('\n'), error: String((e && e.message) || 'script error') + (line > 0 ? ' (line ' + line + ')' : '') });
+        };
         w.onmessageerror = () => finish({ ok: false, output: logs.join('\n'), error: 'message serialization error' });
     });
 }
@@ -17858,8 +17922,8 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                 v64RunCodes.add(cKey);
                 codeTasks.push(async () => {
                     if (!state.isProcessing) throw stopErr();
-                    setBusy('Running ' + (cb.lang === 'python' ? 'Python' : 'JavaScript') + ' sandbox...');
-                    addTrace('<i class="fas fa-terminal text-amber-500 mr-1"></i><span class="font-medium">' + (cb.lang === 'python' ? 'Python' : 'JS') + ' sandbox:</span> ' + cb.code.split('\n').length + ' line(s)');
+                    setBusy('Running Terminal...');
+                    addTrace('<i class="fas fa-terminal text-amber-500 mr-1"></i><span class="font-medium">Terminal:</span> ' + cb.code.split('\n').length + ' line(s)');
                     const r = await runUserCode(cb.code, cb.lang);
                     addTrace('<span class="ml-4">' + (r.ok ? 'ok in ' + (r.ms / 1000).toFixed(1) + 's' : 'FAILED') + '</span>');
                     if (r.ok && r.image && cb.lang === 'python') v64LastPlot = r.image;
@@ -20804,11 +20868,16 @@ function initTheme() {
  */
 async function initPyodide() {
     try {
-        pyodide = await loadPyodide();
+        if (typeof loadPyodide !== 'function') throw new Error('pyodide.js did not load (CDN blocked?)');
+        // v16 fix: pass indexURL explicitly. Without it loadPyodide() infers the
+        // asset path from the page URL, so a subpath/local deployment fetched
+        // pyodide.asm.wasm from the wrong place -> Safari reports "Load failed".
+        pyodide = await loadPyodide({ indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.28.0/full/' });
         await pyodide.loadPackage("micropip");
         console.log('✅ Pyodide initialized');
     } catch (e) {
         console.warn("⚠️ Pyodide init failed:", e);
+        window.__sahuPyInitError = String((e && e.message) || e);
     }
 }
 
@@ -23331,7 +23400,13 @@ try {
             // initSqlJs resolves to the SQL *class* - create the in-memory DB instance
             window.__V916.db = new Ctor.Database();
             return window.__V916.db;
-        })();
+        })().catch(function (e) {
+            // v16 fix: a rejected init promise used to stay cached, so one
+            // offline moment broke SQL for the rest of the session. Clear it
+            // so the next SQL: line retries the CDN load.
+            window.__V916.dbInit = null;
+            throw e;
+        });
         return window.__V916.dbInit;
     }
 
@@ -23425,6 +23500,7 @@ try {
         SQL.exec('CREATE TABLE ' + q(table) + ' (' + header.map(function (h, i) { return q(h) + ' ' + types[i]; }).join(', ') + ')');
         var stmt = SQL.prepare('INSERT INTO ' + q(table) + ' VALUES (' + header.map(function () { return '?'; }).join(',') + ')');
         SQL.run('BEGIN TRANSACTION');
+        var _insertOk = false;
         try {
             body.forEach(function (r) {
                 // sql.js Statement.bind() takes the WHOLE positional array
@@ -23439,7 +23515,12 @@ try {
                 stmt.run();
                 stmt.reset();
             });
-        } finally { SQL.run('COMMIT'); stmt.free(); }
+            _insertOk = true;
+        } finally {
+            // v16 fix: a throwing INSERT used to COMMIT a half-loaded table.
+            try { SQL.run(_insertOk ? 'COMMIT' : 'ROLLBACK'); } catch (eT) {}
+            try { stmt.free(); } catch (eF) {}
+        }
         return { ok: true, table: table, cols: header, rowCount: body.length, capped: capped, types: types, file: entry.name };
     }
 
@@ -23462,6 +23543,9 @@ try {
         var t0 = Date.now();
         var res = [];
         try { res = SQL.exec(stmt); } catch (e) { return { err: String(e && e.message || e) }; }
+        // v16 fix: one measured value, used by the card AND the model text.
+        // The old code printed "elapsed || 0", so every result said 0 ms.
+        var elapsedMs = elapsed || (Date.now() - t0) || 1;
         var changed = 0;
         try { changed = SQL.getRowsModified(); } catch (e) {}
         var html = '', toModel = '';
@@ -23471,18 +23555,18 @@ try {
             var tbl = '<div class="v916-tblwrap"><table><thead><tr>' + cols.map(function (c) { return '<th>' + escapeHtml(String(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
                 showRows.map(function (r) { return '<tr>' + r.map(function (v) { return '<td>' + escapeHtml(v === null ? 'NULL' : String(v)) + '</td>'; }).join('') + '</tr>'; }).join('') +
                 '</tbody></table></div>';
-            var meta = '<div class="v916-sql-meta"><span><b>' + vals.length + '</b> row' + (vals.length === 1 ? '' : 's') + '</span><span>' + cols.length + ' cols</span><span>' + (elapsed || (Date.now() - t0)) + ' ms</span>' + (vals.length > 50 ? '<span>showing first 50</span>' : '') + '</div>';
+            var meta = '<div class="v916-sql-meta"><span><b>' + vals.length + '</b> row' + (vals.length === 1 ? '' : 's') + '</span><span>' + cols.length + ' cols</span><span>' + elapsedMs + ' ms</span>' + (vals.length > 50 ? '<span>showing first 50</span>' : '') + '</div>';
             html = cardHtml(stmt.replace(/\s+/g, ' ').slice(0, 90), meta + tbl,
                 '<div class="v80-card-btns"><button class="v80-btn" onclick="window.__V916.dlDb()"><i class="fas fa-download"></i> Download .db</button><button class="v80-btn" onclick="window.__V916.clearDb()"><i class="fas fa-trash"></i> Clear database</button></div>');
-            toModel = '[SQL] OK (' + (elapsed || 0) + ' ms). ' + vals.length + ' row(s), columns: ' + cols.join(', ') + '.\n' +
+            toModel = '[SQL] OK (' + elapsedMs + ' ms). ' + vals.length + ' row(s), columns: ' + cols.join(', ') + '.\n' +
                 _sahuRowsToTable([cols].concat(vals.slice(0, 100).map(function (r) { return r.map(function (v) { return v === null ? 'NULL' : v; }); })), 100) +
                 (vals.length > 100 ? '\n(' + (vals.length - 100) + ' more rows not shown - add LIMIT or WHERE to slice)' : '');
         } else {
             html = cardHtml(stmt.replace(/\s+/g, ' ').slice(0, 90),
-                '<div class="v916-sql-meta"><span>executed</span><span><b>' + changed + '</b> rows affected</span><span>' + (elapsed || 0) + ' ms</span></div>' +
+                '<div class="v916-sql-meta"><span>executed</span><span><b>' + changed + '</b> rows affected</span><span>' + elapsedMs + ' ms</span></div>' +
                 '<div style="font-size:11.5px;color:var(--text-secondary,#6b7280);">Tables now: ' + escapeHtml(dbTables(SQL).join(', ') || '(empty)') + '</div>',
                 '<div class="v80-card-btns"><button class="v80-btn" onclick="window.__V916.dlDb()"><i class="fas fa-download"></i> Download .db</button><button class="v80-btn" onclick="window.__V916.clearDb()"><i class="fas fa-trash"></i> Clear database</button></div>');
-            toModel = '[SQL] OK (' + (elapsed || 0) + ' ms). ' + changed + ' row(s) affected. Tables now: ' + (dbTables(SQL).join(', ') || '(empty)') + ' (' + dbCounts(SQL) + ').';
+            toModel = '[SQL] OK (' + elapsedMs + ' ms). ' + changed + ' row(s) affected. Tables now: ' + (dbTables(SQL).join(', ') || '(empty)') + ' (' + dbCounts(SQL) + ').';
         }
         return { html: html, toModel: toModel };
     }
@@ -23505,8 +23589,9 @@ try {
                 await dbInit();
             }
             var SQL = window.__V916.db;
-            var t0 = Date.now();
-            var out = resultCard(SQL, stmt, Date.now() - t0);
+            // v16 fix: the caller used to pass Date.now()-t0 measured BEFORE
+            // the query ran, so every card said "0 ms". Let resultCard time it.
+            var out = resultCard(SQL, stmt, 0);
             if (out.err) {
                 return '[SQL] error: ' + out.err + '. Fix the statement and emit the SQL: line again. (SQLite dialect; tables now: ' + (dbTables(SQL).join(', ') || 'none') + '.)';
             }
@@ -23996,7 +24081,13 @@ try {
         try {
             var has = function (id) { return (state.enabledSkills || []).indexOf(id) >= 0; };
             var L = [];
-            if (has('sql_sandbox')) {
+            // v16: also fire when the code interpreter is on - sql_sandbox is
+            // not in the default skill set, so these docs were never sent.
+            if (has('sql_sandbox') || has('run_code')) {
+                L.push('Postgres: fence the SQL in ```postgres - real PostgreSQL (PGlite, keyless, ~3 MB on first run) with its own persistent database, so CREATE TABLE / INSERT / SELECT chains survive between messages. Use it when the user asks for Postgres dialect (SERIAL, RETURNING, JSONB, pgvector-style work) rather than SQLite.');
+                L.push('DuckDB: fence the SQL in ```duckdb - an analytics engine (DuckDB-WASM) for CSV/Parquet-scale questions: GROUP BY over large data, window functions, PIVOT, read_csv_auto. Heavy first load (~30 MB) - only use it when the user wants real analytical SQL.');
+                L.push('MicroPython: fence Python in ```micropython when a script is small and must start instantly (0.4 MB, milliseconds) - plain Python 3 with micro libraries only; no numpy/pandas. Use ```python (Pyodide) whenever the user needs numpy, pandas, matplotlib or pip packages.');
+                L.push('Lua: fence Lua 5.4 in ```lua - a real Lua VM (Wasmoon, 130 kB) for Lua snippets, game logic, Neovim/Config style code.');
                 L.push('SQL: <statement> - REAL SQLite execution in your browser (sql.js, keyless). FIRST load data with SQL[load=<attached file>]: <tablename> - any attached CSV becomes a real table (XLSX loads its first sheet, JSON arrays work too; column types are inferred). Then run any SQLite: SELECT with JOIN/GROUP BY/window functions, CREATE TABLE, INSERT, EXPLAIN QUERY PLAN. The database persists for the whole session; several SQL lines run sequentially (load -> query -> refine chains work). Results return as real rows.');
             }
             if (has('deck_studio')) {
@@ -24991,4 +25082,414 @@ document.addEventListener('click', function (e) {
     if (blk) blk.classList.toggle('expanded');
 });
 </script>
+<script>
+/* ============================================================================
+   v16 RUNTIME PACK - four extra sandboxes for the Run button
+   ---------------------------------------------------------------------------
+   PGlite (real Postgres), MicroPython (fast small Python), DuckDB (analytics
+   SQL over CSV/Parquet) and Wasmoon (Lua 5.4).
+
+   Rules this file follows:
+   - Nothing downloads until the user actually presses Run for that language.
+   - Every runtime is pinned to an exact CDN version (no "latest" drift).
+   - Python-like runtimes run in a Worker so a runaway loop cannot freeze the
+     chat. DuckDB runs on the main thread on purpose: its engine already lives
+     in its own Worker, so queries stay off the UI thread anyway.
+   - PGlite keeps one long-lived Worker so the database survives between
+     statements (and reloads - the data dir is IndexedDB).
+   ============================================================================ */
+(function () {
+    'use strict';
+
+    var RT = {
+        pglite:  'https://cdn.jsdelivr.net/npm/@electric-sql/pglite@0.6.1/dist/index.js',
+        mpyMjs:  'https://cdn.jsdelivr.net/npm/@micropython/micropython-webassembly-pyscript@1.29.0-6/micropython.mjs',
+        mpyWasm: 'https://cdn.jsdelivr.net/npm/@micropython/micropython-webassembly-pyscript@1.29.0-6/micropython.wasm',
+        // +esm: the dist .mjs imports a bare "apache-arrow" that only an import
+        // map could resolve - jsDelivr's bundled ESM build has it inlined.
+        duckdb:  'https://cdn.jsdelivr.net/npm/@duckdb/duckdb-wasm@1.29.0/+esm',
+        wasmoon: 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/+esm',
+        luaWasm: 'https://cdn.jsdelivr.net/npm/wasmoon@1.16.0/dist/glue.wasm'
+    };
+    window.SAHU_RUNTIMES = RT;
+
+    var S = window.__sahuRT = window.__sahuRT || { pgWorker: null, pgPending: null, duck: null, duckReady: null };
+
+    function setStatus(t) { try { window.v64SandboxStatus = t || ''; } catch (e) {} }
+    function rid() { return 'rt' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+    /* ---- shared text helpers ------------------------------------------- */
+    function cell(v) {
+        if (v === null || v === undefined) return 'NULL';
+        if (typeof v === 'bigint') return v.toString();
+        if (v instanceof Date) return v.toISOString();
+        if (typeof v === 'object') { try { return JSON.stringify(v); } catch (e) { return String(v); } }
+        return String(v);
+    }
+
+    // ASCII table for the chat output card + the model
+    function tableText(cols, rows, maxRows) {
+        cols = cols || []; rows = rows || [];
+        var lim = maxRows || 60;
+        var show = rows.slice(0, lim);
+        var w = cols.map(function (c, i) {
+            var m = String(c).length;
+            show.forEach(function (r) { var l = cell(r[i]).length; if (l > m) m = l; });
+            return Math.min(m, 40);
+        });
+        var cut = function (s, n) { s = cell(s); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s; };
+        var line = function (cells) { return cells.map(function (c, i) { return cut(c, w[i]).padEnd(w[i]); }).join(' | ').replace(/\s+$/, ''); };
+        var out = [line(cols), w.map(function (n) { return '-'.repeat(n); }).join('-+-')];
+        show.forEach(function (r) { out.push(line(cols.map(function (_, i) { return r[i]; }))); });
+        if (rows.length > lim) out.push('\u2026 ' + (rows.length - lim) + ' more row(s) not shown - add LIMIT or WHERE to slice');
+        return out.join('\n');
+    }
+    window._sahuTableText = tableText;
+
+    /* ---- one-shot Worker plumbing -------------------------------------- */
+    function runInWorker(src, code, timeoutMs, onStatus) {
+        return new Promise(function (resolve) {
+            var id = rid(), done = false, blobUrl = null, w = null, timer = null;
+            function finish(r) {
+                if (done) return;
+                done = true;
+                if (timer) clearTimeout(timer);
+                try { if (w) { w.removeEventListener('message', onMsg); w.terminate(); } } catch (e) {}
+                try { if (blobUrl) URL.revokeObjectURL(blobUrl); } catch (e) {}
+                resolve(r);
+            }
+            try {
+                blobUrl = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+                w = new Worker(blobUrl, { type: 'module' });
+            } catch (e) {
+                finish({ ok: false, output: '', error: 'could not start sandbox: ' + ((e && e.message) || e) });
+                return;
+            }
+            function onMsg(e) {
+                var d = e.data || {};
+                if (d.id && d.id !== id) return;
+                if (d.type === 'status') { setStatus(d.text); if (onStatus) onStatus(d.text); return; }
+                if (d.type === 'done') {
+                    finish(d.error
+                        ? { ok: false, output: d.output || '', value: d.value || '', error: d.error, image: d.image || null }
+                        : { ok: true, output: d.output || '', value: d.value || '', image: d.image || null });
+                }
+            }
+            w.addEventListener('message', onMsg);
+            w.addEventListener('error', function (ev) {
+                finish({ ok: false, output: '', error: String((ev && ev.message) || 'sandbox error') });
+            });
+            timer = setTimeout(function () {
+                finish({ ok: false, output: '', error: 'Execution timed out after ' + Math.round(timeoutMs / 1000) + 's - the sandbox was stopped.' });
+            }, timeoutMs);
+            w.postMessage({ cmd: 'run', id: id, code: code });
+        });
+    }
+
+    /* ---- 1. PGlite (Postgres) ------------------------------------------- */
+    var PG_SRC = [
+        'var __db = null;',
+        'function send(m){ m.id = __id; self.postMessage(m); }',
+        'var __id = null;',
+        'self.onmessage = async function (e) {',
+        '  var d = e.data || {};',
+        '  if (d.cmd !== "run") return;',
+        '  __id = d.id;',
+        '  try {',
+        '    if (!__db) {',
+        '      send({ type: "status", text: "loading Postgres (~3 MB, first run only)..." });',
+        '      var mod = await import(' + JSON.stringify(RT.pglite) + ');',
+        '      var PG = mod.PGlite;',
+        '      try { __db = await PG.create({ dataDir: "idb://manthan-pg" }); }',
+        '      catch (e1) { __db = new PG("idb://manthan-pg"); if (__db.waitReady) await __db.waitReady; }',
+        '      send({ type: "status", text: "Postgres ready" });',
+        '    }',
+        '    var res = await __db.exec(d.code);',
+        '    var out = [];',
+        '    (res || []).forEach(function (r) {',
+        '      var __cols = (r.fields || []).map(function (f) { return f.name; });',
+        '      out.push({',
+        '        cols: __cols,',
+        '        rows: (r.rows || []).map(function (row) { return __cols.map(function (c, ci) { var v = Array.isArray(row) ? row[ci] : row[c];',
+        '          if (v === null || v === undefined) return null;',
+        '          if (typeof v === "bigint") return v.toString();',
+        '          if (v instanceof Date) return v.toISOString();',
+        '          if (typeof v === "object") { try { return JSON.stringify(v); } catch (e) { return String(v); } }',
+        '          return v;',
+        '        }); }),',
+        '        affected: r.affectedRows || 0',
+        '      });',
+        '    });',
+        '    send({ type: "done", result: out });',
+        '  } catch (err) {',
+        '    send({ type: "done", error: String((err && err.message) || err) });',
+        '  }',
+        '};'
+    ].join('\n');
+
+    function pgWorker() {
+        if (S.pgWorker) return S.pgWorker;
+        var url = URL.createObjectURL(new Blob([PG_SRC], { type: 'text/javascript' }));
+        S.pgWorker = new Worker(url, { type: 'module' });
+        S.pgReady = false;
+        return S.pgWorker;
+    }
+    function pgKill() {
+        try { if (S.pgWorker) S.pgWorker.terminate(); } catch (e) {}
+        S.pgWorker = null; S.pgPending = null;
+    }
+
+    function runPGlite(code, timeoutMs) {
+        return new Promise(function (resolve) {
+            var w, id = rid(), done = false, timer = null;
+            function finish(r) {
+                if (done) return;
+                done = true;
+                if (timer) clearTimeout(timer);
+                try { if (w) w.removeEventListener('message', onMsg); } catch (e) {}
+                resolve(r);
+            }
+            try { w = pgWorker(); } catch (e) {
+                resolve({ ok: false, output: '', error: 'could not start the Postgres sandbox: ' + ((e && e.message) || e) });
+                return;
+            }
+            function onMsg(e) {
+                var d = e.data || {};
+                if (d.id !== id) return;
+                if (d.type === 'status') { setStatus(d.text); return; }
+                if (d.type !== 'done') return;
+                if (d.error) {
+                    // A failure before the first successful statement is an
+                    // init/load failure: drop the worker so the next Run
+                    // starts clean instead of inheriting a wedged engine.
+                    if (!S.pgReady) pgKill();
+                    finish({ ok: false, output: '', error: d.error });
+                    return;
+                }
+                S.pgReady = true;
+                var out = [], total = 0;
+                (d.result || []).forEach(function (r, i) {
+                    if (r.cols && r.cols.length) {
+                        total += r.rows.length;
+                        out.push((d.result.length > 1 ? '[' + (i + 1) + '] ' : '') + tableText(r.cols, r.rows) + '\n(' + r.rows.length + ' row' + (r.rows.length === 1 ? '' : 's') + ')');
+                    } else {
+                        out.push('[ok] ' + (r.affected || 0) + ' row(s) affected');
+                    }
+                });
+                finish({ ok: true, output: out.join('\n\n') || '[ok] statement executed', image: null });
+            }
+            w.addEventListener('message', onMsg);
+            w.addEventListener('error', function (ev) {
+                if (!S.pgReady) pgKill();
+                finish({ ok: false, output: '', error: String((ev && ev.message) || 'the Postgres sandbox crashed') });
+            });
+            timer = setTimeout(function () {
+                // a wedged Postgres worker cannot be reused - kill it. The data
+                // dir lives in IndexedDB, so nothing is lost.
+                finish({ ok: false, output: '', error: 'Postgres timed out after ' + Math.round(timeoutMs / 1000) + 's - the sandbox was restarted.' });
+                pgKill();
+            }, timeoutMs);
+            w.postMessage({ cmd: 'run', id: id, code: code });
+        });
+    }
+
+    /* ---- 2. MicroPython -------------------------------------------------- */
+    var MPY_SRC = [
+        'self.onmessage = async function (e) {',
+        '  var d = e.data || {};',
+        '  if (d.cmd !== "run") return;',
+        '  var id = d.id, lines = [];',
+        '  function send(m) { m.id = id; self.postMessage(m); }',
+        '  try {',
+        '    send({ type: "status", text: "loading MicroPython (~0.5 MB)..." });',
+        '    var mod = await import(' + JSON.stringify(RT.mpyMjs) + ');',
+        '    var mp = await mod.loadMicroPython({ url: ' + JSON.stringify(RT.mpyWasm) + ', stdout: function (t) { lines.push(String(t)); } });',
+        '    var val;',
+        '    if (typeof mp.runPythonAsync === "function") val = await mp.runPythonAsync(d.code);',
+        '    else val = mp.runPython(d.code);',
+        '    if (val !== undefined && val !== null) lines.push("=> " + String(val));',
+        '    send({ type: "done", output: lines.join("\\n") });',
+        '  } catch (err) {',
+        '    send({ type: "done", output: lines.join("\\n"), error: String((err && err.message) || err) });',
+        '  }',
+        '};'
+    ].join('\n');
+
+    function runMicroPython(code, timeoutMs) { return runInWorker(MPY_SRC, code, timeoutMs); }
+
+    /* ---- 3. Lua (Wasmoon) ------------------------------------------------ */
+    var LUA_SRC = [
+        'self.onmessage = async function (e) {',
+        '  var d = e.data || {};',
+        '  if (d.cmd !== "run") return;',
+        '  var id = d.id, lines = [];',
+        '  function send(m) { m.id = id; self.postMessage(m); }',
+        '  try {',
+        '    send({ type: "status", text: "loading Lua (~130 kB)..." });',
+        '    var mod = await import(' + JSON.stringify(RT.wasmoon) + ');',
+        '    var factory = new mod.LuaFactory(' + JSON.stringify(RT.luaWasm) + ');',
+        '    var lua = await factory.createEngine();',
+        '    lua.global.set("print", function () { lines.push(Array.prototype.slice.call(arguments).map(function (x) { return String(x); }).join("\\t")); });',
+        '    var val = await lua.doString(d.code);',
+        '    if (val !== undefined && val !== null) lines.push("=> " + String(val));',
+        '    try { lua.global.close(); } catch (e2) {}',
+        '    send({ type: "done", output: lines.join("\\n") });',
+        '  } catch (err) {',
+        '    send({ type: "done", output: lines.join("\\n"), error: String((err && err.message) || err) });',
+        '  }',
+        '};'
+    ].join('\n');
+
+    function runLua(code, timeoutMs) { return runInWorker(LUA_SRC, code, timeoutMs); }
+
+    /* ---- 4. DuckDB ------------------------------------------------------- */
+    function duckGet() {
+        if (S.duckReady) return S.duckReady;
+        S.duckReady = (async function () {
+            setStatus('loading DuckDB (~30 MB, first run only)...');
+            var mod = await import(RT.duckdb);
+            var bundles = mod.getJsDelivrBundles();
+            var bundle = await mod.selectBundle(bundles);
+            // a classic Worker cannot be built from a cross-origin URL: wrap it
+            var wrap = URL.createObjectURL(new Blob(['importScripts("' + bundle.mainWorker + '");'], { type: 'text/javascript' }));
+            var w = new Worker(wrap);
+            var db = new mod.AsyncDuckDB(new mod.ConsoleLogger(), w);
+            await db.instantiate(bundle.mainModule, bundle.pthreadWorker);
+            try { URL.revokeObjectURL(wrap); } catch (e) {}
+            S.duck = db;
+            setStatus('DuckDB ready');
+            return db;
+        })().catch(function (e) {
+            S.duckReady = null;          // let a later Run retry instead of caching the failure
+            throw e;
+        });
+        return S.duckReady;
+    }
+
+    // DuckDB hands back Arrow values, not plain JS: DECIMAL arrives as an
+    // unscaled object (3.5 -> "35" at scale 1), DATE/TIMESTAMP as epoch ms.
+    // Format per column type so the table reads correctly.
+    function duckFmt(v, field) {
+        if (v === null || v === undefined) return null;
+        var t = String((field && field.type) || '');
+        if (/^Decimal/.test(t)) {
+            var scale = 0;
+            try { scale = field.type.scale; } catch (e) {}
+            if (typeof scale !== 'number') {
+                var mm = t.match(/e([+-]?\d+)\]/);
+                scale = mm ? parseInt(mm[1], 10) : 0;
+            }
+            var n = Number(String(v)) / Math.pow(10, scale);
+            return isFinite(n) ? n : String(v);
+        }
+        if (/^Date/.test(t) && typeof v === 'number') return new Date(v).toISOString().slice(0, 10);
+        if (/^Timestamp/.test(t) && typeof v === 'number') return new Date(v).toISOString().replace('T', ' ').slice(0, 19);
+        if (typeof v === 'bigint') return v.toString();
+        if (typeof v === 'object') { try { return String(v); } catch (e) { return '[value]'; } }
+        return v;
+    }
+
+    async function runDuckDB(code, timeoutMs) {
+        var db = await duckGet();
+        var conn = await db.connect();
+        var run = (async function () {
+            var tbl = await conn.query(code);
+            var fields = (tbl.schema && tbl.schema.fields) ? tbl.schema.fields : [];
+            var cols = fields.map(function (f) { return f.name; });
+            var rows = tbl.toArray().map(function (r) {
+                var o = r.toJSON ? r.toJSON() : r;
+                return cols.map(function (c, i) { return duckFmt(o[c], fields[i]); });
+            });
+            return { cols: cols, rows: rows };
+        })();
+        try {
+            var res = await Promise.race([
+                run,
+                new Promise(function (_, rej) { setTimeout(function () { rej(new Error('DuckDB timed out after ' + Math.round(timeoutMs / 1000) + 's')); }, timeoutMs); })
+            ]);
+            if (!res.cols.length) return { ok: true, output: '[ok] statement executed', image: null };
+            return { ok: true, output: tableText(res.cols, res.rows) + '\n(' + res.rows.length + ' row' + (res.rows.length === 1 ? '' : 's') + ')', image: null };
+        } finally {
+            try { conn.close(); } catch (e) {}
+        }
+    }
+
+    /* ---- dispatch -------------------------------------------------------- */
+    var _origRunUserCode = window.runUserCode;
+
+    window.runUserCode = async function (code, lang) {
+        var t0 = Date.now(), r;
+        var l = String(lang || '').toLowerCase();
+        try {
+            if (l === 'postgres' || l === 'pglite' || l === 'pgsql') r = await runPGlite(code, 60000);
+            else if (l === 'micropython' || l === 'mpy') r = await runMicroPython(code, 30000);
+            else if (l === 'duckdb') r = await runDuckDB(code, 60000);
+            else if (l === 'lua') r = await runLua(code, 20000);
+            else return _origRunUserCode(code, lang);
+        } catch (e) {
+            r = { ok: false, output: '', error: String((e && e.message) || e) };
+        }
+        r.ms = Date.now() - t0;
+        setStatus('');
+        return r;
+    };
+
+    // expose for the tool layer / tests
+    window._sahuRTRun = { pglite: runPGlite, micropython: runMicroPython, duckdb: runDuckDB, lua: runLua };
+
+    /* ---- self-test: ground truth instead of asking the model ----------- */
+    // Runs one tiny program in every sandbox and reports the REAL result.
+    // The model cannot inspect its own sandboxes - asking it produces guesses.
+    window.sahuSandboxSelfTest = async function () {
+        var cases = [
+            ['python', 'print("ok", 6*7)'],
+            ['js', 'console.log("ok", 6*7)'],
+            ['micropython', 'print("ok", 6*7)'],
+            ['lua', 'print("ok", 6*7)'],
+            ['postgres', 'SELECT 6*7 AS ok;'],
+            ['duckdb', 'SELECT 6*7 AS ok']
+        ];
+        var rows = [], pass = 0;
+        for (var i = 0; i < cases.length; i++) {
+            var lang = cases[i][0], t0 = Date.now(), r;
+            try { r = await window.runUserCode(cases[i][1], lang); }
+            catch (e) { r = { ok: false, error: String((e && e.message) || e) }; }
+            var detail = r.error ? r.error : String(r.output || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+            if (r.ok) pass++;
+            rows.push({ lang: lang, ok: !!r.ok, ms: Date.now() - t0, detail: detail });
+        }
+        try {
+            var t1 = Date.now();
+            var out = String(await window.__V916.sqlTool('SELECT 6*7 AS ok;', null, null));
+            var bad = /\[SQL\] (error|failed)/i.test(out);
+            if (!bad) pass++;
+            rows.push({ lang: 'sqlite', ok: !bad, ms: Date.now() - t1, detail: out.replace(/\s+/g, ' ').slice(0, 90) });
+        } catch (e) {
+            rows.push({ lang: 'sqlite', ok: false, ms: 0, detail: String((e && e.message) || e) });
+        }
+
+        var body = rows.map(function (r) {
+            return '<div style="display:flex;gap:8px;font-size:12px;padding:3px 0;align-items:baseline;">' +
+                '<span style="width:18px">' + (r.ok ? '\u2705' : '\u274c') + '</span>' +
+                '<span style="width:86px;font-weight:600">' + escapeHtml(r.lang) + '</span>' +
+                '<span style="width:54px;opacity:.65">' + r.ms + ' ms</span>' +
+                '<span style="flex:1;opacity:.85;word-break:break-word">' + escapeHtml(r.detail || '') + '</span></div>';
+        }).join('');
+        var cardId = 'selftest-' + Date.now().toString(36);
+        var html = '<div class="v80-card" id="' + cardId + '" style="margin:8px 0;">' +
+            '<div class="v80-card-h"><i class="fas fa-vials"></i> Sandbox self-test \u00b7 ' + pass + '/' + rows.length + ' working</div>' +
+            '<div style="padding:8px 10px;">' + body +
+            '<div style="font-size:11px;opacity:.6;margin-top:6px;">Run from the \u22ef menu. Each row is a real execution, not a model opinion.</div></div></div>';
+        var host = document.getElementById('chatArea') || document.body;
+        host.insertAdjacentHTML('beforeend', html);
+        // the chat scroller differs between layouts (and on mobile the composer
+        // covers the tail), so bring the card into view explicitly
+        var card = document.getElementById(cardId);
+        if (card && card.scrollIntoView) { try { card.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { card.scrollIntoView(); } }
+        try { showToast(pass + '/' + rows.length + ' sandboxes working', pass === rows.length ? 'success' : 'warning'); } catch (e) {}
+        return rows;
+    };
+})();
+</script>
+
 </body></html>

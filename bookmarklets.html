@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SahuAI - Bookmarklets</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; background: #0f1117; color: #e8eaf0; max-width: 740px; margin: 40px auto; padding: 0 24px; line-height: 1.6; }
+  h1 { font-size: 24px; } h2 { font-size: 17px; margin-top: 32px; }
+  a.bm { display: inline-block; background: #5b6cfa; color: #fff; padding: 10px 18px; border-radius: 8px; text-decoration: none; font-weight: 600; margin: 6px 0 14px; }
+  a.bm:hover { background: #4656d9; }
+  code { background: #1c1f2b; padding: 2px 6px; border-radius: 4px; font-size: 12px; word-break: break-all; display: block; margin-top: 8px; }
+  .note { color: #9aa1b5; font-size: 14px; }
+</style>
+</head>
+<body>
+<h1>SahuAI Bookmarklets</h1>
+<p>Drag a button below to your bookmarks bar (press <b>Ctrl+Shift+B</b> to show it), then click it on any page to run it.</p>
+
+<h2>1. Open SahuAI in a popup</h2>
+<a class="bm" href="javascript:(function(){window.open('https://saksham6062.github.io/SahuAI/','sahuai','width=480,height=720');})();">SahuAI popup</a>
+<p>Opens the full SahuAI app in a small window beside whatever you are reading.</p>
+
+<h2>2. Copy page text, then open SahuAI</h2>
+<a class="bm" href="javascript:(function(){var t=((window.getSelection()+'').trim()||document.body.innerText||'').slice(0,50000);navigator.clipboard.writeText(t).then(function(){window.open('https://saksham6062.github.io/SahuAI/','sahuai','width=480,height=720');alert('Copied '+t.length+' characters. Paste them into SahuAI.');});})();">Copy page, then open SahuAI</a>
+<p>Copies your selection (or the visible page text, up to 50,000 characters) to the clipboard, then opens the popup - paste it into the chat.</p>
+
+<h2>3. Ask SahuAI about this page</h2>
+<a class="bm" href="javascript:(function(){var t=((window.getSelection()+'').trim()||'');var pack='Title: '+document.title+'\nURL: '+location.href+(t?'\nSelection:\n'+t:'\nPage text:\n'+(document.body.innerText||'').slice(0,8000));navigator.clipboard.writeText(pack).then(function(){window.open('https://saksham6062.github.io/SahuAI/','sahuai','width=480,height=720');alert('Page context copied. Paste into SahuAI and ask.');});})();">Ask about this page</a>
+<p>Packs the page title, URL and your selection (or the first 8,000 characters of the page text) into the clipboard, then opens SahuAI.</p>
+
+<h2>Manual install (iPhone Safari)</h2>
+<p>Bookmark any page, edit that bookmark, and replace its URL with one of these lines. Tap it from Bookmarks while on a page:</p>
+<code>javascript:(function(){window.open('https://saksham6062.github.io/SahuAI/','sahuai','width=480,height=720');})();</code>
+<code>javascript:(function(){var t=((window.getSelection()+'').trim()||document.body.innerText||'').slice(0,50000);navigator.clipboard.writeText(t).then(function(){window.open('https://saksham6062.github.io/SahuAI/','sahuai','width=480,height=720');alert('Copied '+t.length+' characters. Paste them into SahuAI.');});})();</code>
+
+<p class="note">Why copy/paste? Browser security sandboxes every site: a bookmarklet cannot write into another site's window, so the clipboard is the bridge. The installed extension (manifest.json in this folder) opens the app in a full tab with the toolbar icon instead.</p>
+</body>
+</html>

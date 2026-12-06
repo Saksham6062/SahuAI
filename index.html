@@ -16666,6 +16666,11 @@ function buildSearchLoopPrompt() {
         '  * BROWSER CONTROL: ACTIVE (the app is installed as the browser extension - Chrome, Edge, Brave, Opera, Orion by Kagi, Kiwi; on Windows, macOS, Linux, Android or iOS). ' +
         'BROWSER opens a REAL tab in the browser the user is actually using right now, waits for it to finish loading, and reads the rendered page - JavaScript, cookies and logged-in content included. ' +
         'SCREENSHOT captures that real tab, exactly as the user sees it. In this mode you CAN open pages and tabs in the user\'s browser - never reply that you cannot.\n' +
+        'PAGE CONTROL - when BROWSER CONTROL is ACTIVE you can also WORK on the page: output ONE fenced block\n' +
+        '```tabact\n{"url":"https://site/form","steps":[{"fill":"#name","value":"Saksham"},{"fill":"#email","value":"a@b.com"},{"click":"button[type=submit]"},{"wait":800}]}\n```\n' +
+        'Supported steps: fill (CSS selector + value), click (selector), press (key, e.g. "Enter"), submit (form selector), scroll (pixels), wait (ms). ' +
+        'The block opens the URL in a real tab, performs the steps in order, and returns a per-step report plus the page text afterwards. ' +
+        'Use it for search boxes, login forms, filters and any page that needs typing or clicking. Only when BROWSER CONTROL is ACTIVE - on a hosted page say you cannot.\n' +
         '  * BROWSER CONTROL: NOT AVAILABLE (the page is simply hosted - a plain web page, a home-screen shortcut, or a browser without extension support such as Chrome on iOS). ' +
         'You cannot open tabs in the user\'s browser. BROWSER then only opens the in-app Web Engine panel and scrapes the page, and SCREENSHOT uses the thum.io service. ' +
         'Say that plainly once, and suggest installing the extension if they want real tabs.'
@@ -18167,6 +18172,11 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             const browses = skillsOn('web_browse')
                 ? [...text.matchAll(/BROWSE:\s*(https?:\/\/\S+)/gi)].map(m => m[1].replace(/[)`\]]+$/, '')) : [];
             // v38: BROWSER: <url> [| selector] - drives the in-page Web Engine
+            // v45: ```tabact blocks - open a page and work on it
+            const tabActs = skillsOn('browser_use')
+                ? [...text.matchAll(/```tabact\s*([\s\S]*?)```/gi)].map(m => {
+                    try { const o = JSON.parse(m[1].trim()); return (o && o.url) ? o : null; } catch (e) { return null; }
+                }).filter(Boolean) : [];
             const browsers = skillsOn('browser_use')
                 ? [...text.matchAll(/BROWSER:\s*((?:https?:\/\/|about:)\S+)(?:\s*\|\s*([^\n`]+))?/gi)]
                     .map(m => ({ url: m[1].replace(/[)`\]]+$/, ''), sel: (m[2] || '').trim() })) : [];
@@ -18189,7 +18199,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             const v64Code = skillsOn('run_code') ? extractRunnableCode(text) : [];
             const v64Files = skillsOn('make_files') ? extractFileBlocks(text) : [];
             const ansMatch = text.match(/ANSWER:\s*([\s\S]+)$/i);
-            const hasTools = queries.length + reads.length + fetches.length + browses.length + browsers.length + v64Code.length + v64Files.length + dates.length + calcs.length + swarmBlocks.length + v80Reqs.length > 0;
+            const hasTools = queries.length + reads.length + fetches.length + browses.length + browsers.length + tabActs.length + v64Code.length + v64Files.length + dates.length + calcs.length + swarmBlocks.length + v80Reqs.length > 0;
 
             if (!hasTools) {
                 // The agent is done (or never needed to search at all).
@@ -18287,6 +18297,37 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     return `[BROWSE] ${u}${page.title && page.title !== u ? ' (title: ' + page.title + ')' : ''}\n${page.ok ? page.text + (linkList ? '\nLinks on this page:\n' + linkList : '') : 'Could not open this page.'}`;
                 });
             }
+            // v45: PAGE CONTROL - open a real tab and perform the steps
+            for (const act of tabActs) {
+                if (toolRuns >= MAX_TOOL_RUNS) break;
+                pageTasks.push(async () => {
+                    if (!state.isProcessing) throw stopErr();
+                    let host = act.url; try { host = new URL(act.url).hostname; } catch (e) {}
+                    const nSteps = (act.steps || []).length;
+                    setBusy('Browser: working on ' + host);
+                    addTrace(`<i class="fas fa-window-maximize text-sky-500 mr-1"></i><span class="font-medium">Page control:</span> ${escapeHtml(host)} · ${nSteps} step(s)`);
+                    if (typeof _sahuExtAvailable !== 'function' || !_sahuExtAvailable()) {
+                        return `[PAGE CONTROL] ${act.url}\nCannot work on a page: this app is not running as the browser extension. Tell the user to install it.`;
+                    }
+                    const open = await _sahuExtCall('sahu-tab-open', { url: act.url });
+                    if (!open || !open.ok) return `[PAGE CONTROL] ${act.url}\nCould not open a tab: ${(open && open.error) || 'unknown'}`;
+                    if (open.blank) {
+                        try { addTrace('<a class="open-tab-card" href="' + escapeAttr(act.url) + '" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i> Open ' + escapeHtml(host) + ' in a new tab</a>'); } catch (e) {}
+                        return `[PAGE CONTROL] ${act.url}\nThe browser opened a tab but left it blank - it does not allow the extension to navigate. Nothing was filled.`;
+                    }
+                    const res = await _sahuExtCall('sahu-tab-act', { tabId: open.tabId, payload: { steps: act.steps || [] } });
+                    if (!res || !res.ok || !res.data) return `[PAGE CONTROL] ${act.url}\nThe steps could not run: ${(res && res.error) || 'unknown'}`;
+                    const d = res.data;
+                    const report = (d.report || []).map(r => `- step ${r.step}: ${r.ok ? (r.did || 'ok') : 'FAILED - ' + (r.error || '')}`).join('\n');
+                    addTrace(`<span class="ml-4">${(d.report || []).filter(r => r.ok).length}/${(d.report || []).length} steps ok</span>`);
+                    const links = (d.links || []).slice(0, 10).map(l => '- ' + _sahuLinkLine(l)).filter(x => x.length > 2).join('\n');
+                    return `[PAGE CONTROL] ${act.url}${d.title ? ' (title: ' + d.title + ')' : ''}\n` +
+                        (report || '(no steps)') +
+                        '\n\nPage afterwards:\n' + (d.text || '') +
+                        (links ? '\n\nLinks:\n' + links : '');
+                });
+            }
+
             // v38: BROWSER tasks - open the page in the Web Engine panel and
             // hand the model its readable text + links
             for (const bItem of browsers) {

@@ -97,6 +97,72 @@ chrome.runtime.onMessage.addListener(function (msg, sender, respond) {
         return;
       }
 
+      if (msg.type === 'sahu-tab-act') {
+        var steps = (msg.payload && msg.payload.steps) || [];
+        var res2 = await chrome.scripting.executeScript({
+          target: { tabId: msg.tabId },
+          args: [steps],
+          func: async function (list) {
+            var out = [];
+            var q = function (sel) { try { return document.querySelector(sel); } catch (e) { return null; } };
+            var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            for (var i = 0; i < list.length; i++) {
+              var st = list[i] || {};
+              try {
+                if (st.wait) { await sleep(Math.min(st.wait, 5000)); out.push({ step: i, ok: true, did: 'wait' }); continue; }
+                if (st.click) {
+                  var el = q(st.click);
+                  if (!el) { out.push({ step: i, ok: false, error: 'not found: ' + st.click }); continue; }
+                  el.scrollIntoView({ block: 'center' });
+                  el.click();
+                  out.push({ step: i, ok: true, did: 'click ' + st.click });
+                  await sleep(150);
+                  continue;
+                }
+                if (st.fill !== undefined && st.value !== undefined) {
+                  var f = q(st.fill);
+                  if (!f) { out.push({ step: i, ok: false, error: 'not found: ' + st.fill }); continue; }
+                  f.focus();
+                  if ('value' in f) f.value = st.value; else f.textContent = st.value;
+                  f.dispatchEvent(new Event('input', { bubbles: true }));
+                  f.dispatchEvent(new Event('change', { bubbles: true }));
+                  out.push({ step: i, ok: true, did: 'fill ' + st.fill });
+                  continue;
+                }
+                if (st.press) {
+                  var t = document.activeElement || document.body;
+                  t.dispatchEvent(new KeyboardEvent('keydown', { key: st.press, bubbles: true }));
+                  t.dispatchEvent(new KeyboardEvent('keyup', { key: st.press, bubbles: true }));
+                  if (st.press === 'Enter' && t.form && t.form.requestSubmit) { try { t.form.requestSubmit(); } catch (e) {} }
+                  out.push({ step: i, ok: true, did: 'press ' + st.press });
+                  continue;
+                }
+                if (st.submit) {
+                  var frm = q(st.submit);
+                  if (frm && frm.requestSubmit) { frm.requestSubmit(); out.push({ step: i, ok: true, did: 'submit ' + st.submit }); }
+                  else out.push({ step: i, ok: false, error: 'no form: ' + st.submit });
+                  continue;
+                }
+                if (st.scroll !== undefined) { window.scrollBy(0, st.scroll || 600); out.push({ step: i, ok: true, did: 'scroll' }); continue; }
+                out.push({ step: i, ok: false, error: 'unknown step' });
+              } catch (e) { out.push({ step: i, ok: false, error: String(e) }); }
+            }
+            await sleep(400);
+            var body = document.body ? document.body.innerText : '';
+            var links = [];
+            var as = document.querySelectorAll('a[href]');
+            for (var k = 0; k < as.length && links.length < 25; k++) {
+              var a = as[k];
+              var txt = (a.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 70);
+              if (txt && a.href) links.push({ text: txt, url: a.href });
+            }
+            return { report: out, title: document.title, url: location.href, text: String(body || '').slice(0, 8000), links: links };
+          }
+        });
+        respond({ ok: true, data: (res2 && res2[0] && res2[0].result) || null });
+        return;
+      }
+
       if (msg.type === 'sahu-tab-read') {
         var res = await chrome.scripting.executeScript({ target: { tabId: msg.tabId }, func: extractPage });
         respond({ ok: true, data: (res && res[0] && res[0].result) || null });

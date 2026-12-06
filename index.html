@@ -16002,6 +16002,18 @@ function _searchPaint(stArg) {
 // "Manthan Search" (like a search box); in AI Mode it goes back to the bottom.
 // v33: the "Manthan Search" title lives above the messages area, so it stays
 // on screen after a search (it used to disappear with the welcome screen)
+// v38: offline shell - the icon opens instantly, even with no network.
+// (Model calls still need the internet; only the app itself is cached.)
+(function registerShell() {
+    try {
+        if (!('serviceWorker' in navigator)) return;
+        if (!/^https?:$/.test(location.protocol)) return;   // file:// cannot host one
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('./sw.js').catch(function () {});
+        });
+    } catch (e) {}
+})();
+
 (function moveSearchHeader() {
     try {
         const h = document.getElementById('sahuSearchHeader');
@@ -16455,6 +16467,7 @@ const SAHU_SKILLS = [
     { id: 'mcp_calc', group: 'general', name: 'MCP: Calculator', icon: 'fa-calculator', color: 'orange', desc: 'MCP tool - an exact math engine the model can call: arithmetic, powers, roots, trig, logs, factorials, constants (pi, e). It computes instead of guessing.' },
     { id: 'agent_swarm', name: 'Agent Swarm', icon: 'fa-users', color: 'violet', desc: 'MCP tool - the model can spawn 2-25 parallel worker agents (NEVER exactly 1; mode-capped: Fast 5 max, Standard/Plan/Study 10 max, Research/Task the full 25) AS MANY TIMES as it wants during a task. v15 SPECIALIST ROLES: each task gets a role - search (multi-category searches in parallel), engines (multi-engine searches in parallel), scraper (mass parallel full-text scraping, no length limit), browser, fetcher, coder (code interpreter + file creation + live preview + TDD + design polish), office (file reader + PDF + decks), media (charts, images, GIFs), skillcreator (create and clone-and-edit skills), writer (humanizer, citations, audit, summarize) - and role-less general workers do exactly what the orchestrating model instructs.' },
     { id: 'web_browse', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next.' },
+    { id: 'browser_use', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'BROWSER: <url> - opens the page in the in-page browser (the Web Engine panel: DOMParser text, sandboxed iframe, LinkeDOM, Cheerio) and returns its readable text plus the links on it. Use it to look at a real page, not just its search snippet.' },
     // ---- v15 NO-BACKEND SKILL PACK (23 core skills; deep-research already ships as the Deep Research mode) ----
     { id: 'chart_studio', name: 'Chart Studio', icon: 'fa-chart-simple', color: 'indigo', desc: 'CHART / DIAGRAM / INFOGRAPHIC: the model emits a fenced echarts (JSON option), mermaid or infographic block and it renders as a real interactive card - charts, flowcharts, mind maps, sequence, ER, gantt, KPI infographics - with PNG export.' },
     { id: 'speak', group: 'general', name: 'Speak (TTS)', icon: 'fa-volume-high', color: 'teal', desc: 'SPEAK: [rate=] [lang=] <text> reads any text aloud with the browser built-in speech engine - free, offline, no key. Adds a Speak button to every answer.' },
@@ -16505,6 +16518,14 @@ function buildSearchLoopPrompt() {
     if (has('skill_creator')) lines.push('CREATE A SKILL - when the user asks you to create/define/save a new skill (a reusable behavior, persona or workflow), output a block:\nMAKESKILL: <skill name>\nDESC: <one line describing what it does>\n<the skill instructions - exact directives you should follow whenever this skill applies>\n/MAKESKILL\nIt is saved instantly and appears in Settings > Skills with its own on/off toggle.');
     lines.push('STYLE: In answers and files you may freely use emojis, markdown tables (| A | B |) to compare or contrast things, **bold**, headings (#, ##), and <font face=\"Georgia\" color=\"#c026d3\" size=\"4\">font spans</font> for different fonts and colors. Do NOT wrap markdown tables or FILE blocks inside code fences - output them as plain text.');
     if (has('web_browse')) lines.push('BROWSE: <url> - browse a page: quick content summary plus the links it contains for further browsing.');
+    if (has('browser_use')) lines.push(
+        'BROWSER: <url> - open a page in the in-page browser (the Web Engine panel the user can see) and get its readable text plus its links back. ' +
+        'Add a selector to dig into one part: BROWSER: <url> | <css selector>. ' +
+        'Use BROWSER when the answer depends on what a SPECIFIC page says (prices, results, tables, docs); use SEARCH when you still need to find the page. ' +
+        'One BROWSER call per page, then read the text - do not repeat the same URL. ' +
+        'If the page cannot be opened (CORS, login wall, JS-only), say so and fall back to READ: or the search snippet. ' +
+        'Related: SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text.'
+    );
     // ---- v15 NO-BACKEND SKILL PACK directives ----
     if (has('chart_studio')) lines.push('CHARTS / DIAGRAMS / INFOGRAPHICS - to render any chart, diagram or infographic, output ONE fenced block: ```echarts <full ECharts option JSON>``` for charts (bar, line, pie, scatter, radar, heatmap), ```mermaid <mermaid code>``` for diagrams (flowchart, sequence, mind map, gantt, ER, class) or ```infographic {"title":"...","items":[{"label":"...","value":"...","hint":"..."}]} ``` for KPI-style infographic cards. Each renders as a real interactive card with PNG download and an edit button. JSON must be valid (no comments, no trailing commas). Prefer these fenced blocks over matplotlib for anything the user will look at; matplotlib stays for data you must compute yourself.');
     if (has('weather')) lines.push('WEATHER: <place> - REAL live weather for any place on Earth (Open-Meteo): current conditions + 3-day forecast, returned as exact numbers plus a weather card for the user. Use it for EVERY weather question, trip suggestion or outfit/planning answer that depends on weather.');
@@ -17994,6 +18015,10 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                 ? [...text.matchAll(/FETCH:\s*(https?:\/\/\S+)/gi)].map(m => m[1].replace(/[)`\]]+$/, '')) : [];
             const browses = skillsOn('web_browse')
                 ? [...text.matchAll(/BROWSE:\s*(https?:\/\/\S+)/gi)].map(m => m[1].replace(/[)`\]]+$/, '')) : [];
+            // v38: BROWSER: <url> [| selector] - drives the in-page Web Engine
+            const browsers = skillsOn('browser_use')
+                ? [...text.matchAll(/BROWSER:\s*(https?:\/\/\S+)(?:\s*\|\s*([^\n`]+))?/gi)]
+                    .map(m => ({ url: m[1].replace(/[)`\]]+$/, ''), sel: (m[2] || '').trim() })) : [];
             // v15: MCP tools - Current Date + Calculator (keyless, instant)
             const dates = skillsOn('mcp_date')
                 ? [...text.matchAll(/(^|\n)[\s\-*_>#`]*DATE\s*(?:\[[^\]]*\])?\s*:\s*([^\n]*)/gi)].map(m => (m[2] || '').replace(/^[*\s`]+|[*\s`]+$/g, '').trim()) : [];
@@ -18013,7 +18038,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             const v64Code = skillsOn('run_code') ? extractRunnableCode(text) : [];
             const v64Files = skillsOn('make_files') ? extractFileBlocks(text) : [];
             const ansMatch = text.match(/ANSWER:\s*([\s\S]+)$/i);
-            const hasTools = queries.length + reads.length + fetches.length + browses.length + v64Code.length + v64Files.length + dates.length + calcs.length + swarmBlocks.length + v80Reqs.length > 0;
+            const hasTools = queries.length + reads.length + fetches.length + browses.length + browsers.length + v64Code.length + v64Files.length + dates.length + calcs.length + swarmBlocks.length + v80Reqs.length > 0;
 
             if (!hasTools) {
                 // The agent is done (or never needed to search at all).
@@ -18109,6 +18134,33 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     addTrace(`<span class="ml-4">${page.ok ? page.text.length + ' chars, ' + page.links.length + ' links' : 'could not open'}</span>`);
                     const linkList = page.links.slice(0, 10).map(l => `- ${l.text} -> ${l.url}`).join('\n');
                     return `[BROWSE] ${u}${page.title && page.title !== u ? ' (title: ' + page.title + ')' : ''}\n${page.ok ? page.text + (linkList ? '\nLinks on this page:\n' + linkList : '') : 'Could not open this page.'}`;
+                });
+            }
+            // v38: BROWSER tasks - open the page in the Web Engine panel and
+            // hand the model its readable text + links
+            for (const bItem of browsers) {
+                if (toolRuns >= MAX_TOOL_RUNS) break;
+                const u = bItem.url;
+                if (visitedUrls.has(u)) { parts.push(`[BROWSER] ${u}\nAlready opened this page earlier.`); continue; }
+                visitedUrls.add(u);
+                pageTasks.push(async () => {
+                    if (!state.isProcessing) throw stopErr();
+                    let host = u; try { host = new URL(u).hostname; } catch (e) {}
+                    setBusy('Browser: ' + host);
+                    addTrace(`<i class="fas fa-window-maximize text-sky-500 mr-1"></i><span class="font-medium">Browser:</span> ${escapeHtml(host)}`);
+                    let panelNote = '';
+                    try {
+                        if (typeof window._sahuWebFetchRun === 'function') {
+                            const pr = await window._sahuWebFetchRun(u + (bItem.sel ? '\n' + bItem.sel : ''), 'webfetch');
+                            panelNote = pr && pr.ok ? ' (opened in the Web Engine panel)' : ' (panel could not load it)';
+                        }
+                    } catch (e) {}
+                    const page = await scrapePageContent(u, 'browse');
+                    addTrace(`<span class="ml-4">${page.ok ? page.text.length + ' chars, ' + page.links.length + ' links' : 'could not open'}${panelNote}</span>`);
+                    const linkList = page.links.slice(0, 12).map(l => `- ${l.text} -> ${l.url}`).join('\n');
+                    return `[BROWSER] ${u}${page.title && page.title !== u ? ' (title: ' + page.title + ')' : ''}${bItem.sel ? ' [selector: ' + bItem.sel + ']' : ''}\n` +
+                        (page.ok ? page.text + (linkList ? '\n\nLinks on this page:\n' + linkList : '') : 'Could not open this page (CORS, login wall or JS-only). Try READ: or the search snippet.') +
+                        (panelNote ? '\n' + panelNote.trim() : '');
                 });
             }
             // v15: CODE INTERPRETER tasks (sandboxed, output fed back)

@@ -1,22 +1,26 @@
 {
   "manifest_version": 3,
   "name": "SahuAI - Manthan Agent",
-  "short_name": "SahuAI",
-  "version": "1.0.0",
-  "description": "SahuAI Agent v15 - AI chat, search and research. Click the toolbar icon to open the full app in a browser tab.",
+  "version": "15.0.0",
+  "description": "Manthan Agent v15 - AI chat, live search, images, videos and sandboxed code. Click the toolbar icon to open the app in a tab.",
+  "minimum_chrome_version": "88",
   "action": {
     "default_title": "Open SahuAI",
     "default_icon": {
-      "192": "icon-192.png",
-      "512": "icon-512.png"
+      "16": "icon-16.png",
+      "32": "icon-32.png",
+      "48": "icon-48.png",
+      "128": "icon-128.png"
     }
+  },
+  "icons": {
+    "16": "icon-16.png",
+    "32": "icon-32.png",
+    "48": "icon-48.png",
+    "128": "icon-128.png"
   },
   "background": {
     "service_worker": "background.js"
-  },
-  "icons": {
-    "192": "icon-192.png",
-    "512": "icon-512.png"
   },
   "permissions": [],
   "host_permissions": []

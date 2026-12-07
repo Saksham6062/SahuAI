@@ -3311,7 +3311,10 @@
             max-height: 88dvh; margin: 0 auto;
             animation: msheetIn .26s cubic-bezier(.2,.8,.2,1);
         }
-        @keyframes msheetIn { from { transform: translateY(48px); opacity: .35; } to { transform: none; opacity: 1; } }
+        /* v57: opacity-only entrance - the translateY transform animation
+           broke iOS touch scrolling inside the sheet (WebKit composited
+           scrolling bug) */
+        @keyframes msheetIn { from { opacity: .35; } to { opacity: 1; } }
         .msheet-grab { width: 2.4rem; height: 5px; border-radius: 999px; background: var(--border); margin: 0.6rem auto 0; flex-shrink: 0; }
         .msheet-head { display: flex; align-items: center; justify-content: space-between; padding: 0.55rem 1.1rem 0.4rem; flex-shrink: 0; }
         .msheet-title { font-size: 1.35rem; font-weight: 700; color: var(--text-primary); }
@@ -3322,7 +3325,7 @@
         /* v56: the body is the scroller - it has to be allowed to shrink,
            otherwise its content is clipped by the sheet and nothing scrolls */
         .msheet-body { padding: 0 1rem 1.1rem; gap: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
-            flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+            flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; touch-action: pan-y; }
         #modelSelectorModal .modal-container.msheet { overflow: hidden; }
         /* the sheet body carries both classes - keep it as the scroller */
         #modelSelectorModal .msheet-body.model-selector-content { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
@@ -8765,7 +8768,8 @@ function saveState() {
             mcpServers: state.mcpServers,
             pinnedMessages: state.pinnedMessages,
             responseStyle: state.responseStyle,
-            persona: state.persona
+            persona: state.persona,
+            deletedLibSkills: state._deletedLibSkills
         }));
         persistChatHistory();
         localStorage.setItem('sahu_theme', state.theme);
@@ -8784,6 +8788,9 @@ function loadState() {
         if (saved) {
             const parsed = JSON.parse(saved);
             Object.assign(state, parsed);
+            // v57: persisted deleted-library-skill list lands under the
+            // runtime name the migrations read
+            if (Array.isArray(state.deletedLibSkills)) state._deletedLibSkills = state.deletedLibSkills;
             // v15: Travel Planner -> Plan Mode rename migration
             if (state.mode === 'travel') state.mode = 'plan';
             if (state.activeModeTag === 'travel') state.activeModeTag = 'plan';
@@ -8885,11 +8892,19 @@ function loadState() {
         // v15: one-time migration - TinyFish joins any MATERIALIZED engine
         // list so existing users get it switched on (fresh installs have an
         // empty list = every engine enabled already).
-        if (!state._v73Engines) {
-            if (Array.isArray(state.activeSearchEngines) && state.activeSearchEngines.length > 0 && !state.activeSearchEngines.includes('__none__') && !state.activeSearchEngines.includes('tinyfish')) {
-                state.activeSearchEngines.push('tinyfish');
+        // v57: run once more with a NEW flag and add EVERY newer keyless
+        // engine (v18 set). The old migration only pushed tinyfish, so users
+        // whose saved list predates v18 never had firecrawl/keenable/exa in
+        // their enabled menu - and disabled engines NEVER run (the reported
+        // "Firecrawl shows no results" bug: the engine was fine, the menu
+        // gate silently dropped it).
+        if (!state._v57Engines) {
+            if (Array.isArray(state.activeSearchEngines) && state.activeSearchEngines.length > 0 && !state.activeSearchEngines.includes('__none__')) {
+                ['tinyfish', 'keenable', 'exa', 'firecrawl', 'commons', 'openverse'].forEach(function (_ek) {
+                    if (SEARCH_ENGINES_CONFIG[_ek] && state.activeSearchEngines.indexOf(_ek) === -1) state.activeSearchEngines.push(_ek);
+                });
             }
-            state._v73Engines = true;
+            state._v57Engines = true;
         }
 
         // v15: NO-BACKEND SKILL PACK one-time migration - the 22 new core
@@ -8914,6 +8929,26 @@ function loadState() {
             const _v80base = (typeof SAHU_SKILLS !== 'undefined' ? SAHU_SKILLS.map(s => s.id) : []).filter(id => _v80set.has(id));
             state.enabledSkills = Array.from(new Set(_v80base.concat(_v80ids.filter(id => _v80set.has(id))).concat(_v80libids.filter(id => _v80set.has(id)))));
             state._v80Skills = true;
+        }
+
+        // v57: library skills GROW across versions. The one-time _v80Skills
+        // flag froze the seed forever - any lib skill added to
+        // SAHU_V80_LIB_SKILLS after the user's first run showed on the skill
+        // cards but was never seeded into customSkills, so it was never
+        // injected into the prompt and had no command: the reported "skill
+        // that only shows". This seeds the MISSING entries (never restores a
+        // skill the user deliberately deleted) and remembers the count.
+        if (typeof SAHU_V80_LIB_SKILLS !== 'undefined' && SAHU_V80_LIB_SKILLS.length > (state._v80LibCount || 0)) {
+            if (!Array.isArray(state.customSkills)) state.customSkills = [];
+            const _libHave = new Set(state.customSkills.map(s => s.id));
+            const _libDeleted = new Set(state._deletedLibSkills || []);
+            SAHU_V80_LIB_SKILLS.forEach(s => {
+                if (!_libHave.has(s.id) && !_libDeleted.has(s.id)) state.customSkills.push(Object.assign({}, s));
+            });
+            const _libEns = new Set(state.enabledSkills || []);
+            (state.customSkills || []).forEach(s => { if (s && s.id && String(s.id).indexOf('lib_') === 0) _libEns.add(s.id); });
+            state.enabledSkills = Array.from(_libEns);
+            state._v80LibCount = SAHU_V80_LIB_SKILLS.length;
         }
         
         const history = localStorage.getItem('sahu_chat_history');
@@ -11676,10 +11711,15 @@ async function searchWeb(query, enginesOverride, engineLimits, forceEngines) {
      */
     const PROXY_BUILDERS = [
         (u) => u,
-        (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
         (u) => 'https://r.jina.ai/' + u,
+        // v57: urltomarkdown - keyless reader, returns clean markdown (200
+        // verified where r.jina.ai 401s on IP reputation and corsproxy.io
+        // now demands an API key).
+        (u) => 'https://urltomarkdown.herokuapp.com/?url=' + encodeURIComponent(u),
         (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-        (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u)
+        (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+        // v57: demoted to last - corsproxy.io now 401s without a paid API key
+        (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
     ];
 
     const fetchTextViaChain = async (url, timeoutMs = 8000) => {
@@ -12010,7 +12050,15 @@ async function searchWeb(query, enginesOverride, engineLimits, forceEngines) {
                             source: 'Firecrawl'
                         })).filter(r => r.link && r.link.indexOf('http') === 0);
                     }
-                } catch (e) {}
+                    // v57: surface silent failures (429 daily cap, 5xx) instead
+                    // of returning [] invisibly - the reported "Firecrawl is not
+                    // showing results" had no trace anywhere.
+                    console.warn('[search] firecrawl HTTP ' + _fcRes.status + ' (keyless daily per-IP cap?)');
+                    try { window._sahuEngErr = window._sahuEngErr || {}; window._sahuEngErr.firecrawl = 'HTTP ' + _fcRes.status; } catch (_e) {}
+                } catch (e) {
+                    console.warn('[search] firecrawl fetch failed: ' + (e && e.message || e));
+                    try { window._sahuEngErr = window._sahuEngErr || {}; window._sahuEngErr.firecrawl = String(e && e.message || e); } catch (_e) {}
+                }
                 return [];
             });
         } else if (key === 'keenable') {
@@ -13071,6 +13119,11 @@ async function loadMoreDiscovery() {
         return document.getElementById('chatArea') || document.scrollingElement;
     }
     function onStart(e) {
+        // v57: never arm inside overlays (model sheet, settings, Web Engine,
+        // popovers) - onMove's preventDefault was jamming their inner touch
+        // scrolling: the model list scrolled once and then refused to move
+        // back (the reported "models are not scrolling").
+        if (e.target && e.target.closest && e.target.closest('.modal-overlay, .sahwe-ov, #linuxFnPopover, #toolsMenu, #stylePopover, #languageCard')) return;
         const sc = scroller();
         if (!sc) return;
         if ((sc.scrollTop || 0) > 2) return;
@@ -13650,11 +13703,9 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
     const modelConfig = MODEL_CONFIGS[modelId] || {};
     
     // Get human-readable model name
-    let modelHumanName = modelId;
-    if (provider.models) {
-        const entry = Object.entries(provider.models).find(([key, val]) => val === modelId);
-        if (entry) modelHumanName = entry[0];
-    }
+    // v57: always readable - curated provider mapping first, then the shared
+    // labeler (z-ai/glm-5.3-flash -> GLM 5.3 Flash) instead of the raw id
+    let modelHumanName = (typeof _sahuModelLabel === 'function') ? _sahuModelLabel(modelId) : modelId;
     
     // Build system prompt
     let sysPrompt = `User Info: ${state.customInstructions.user}\nResponse Style: ${state.customInstructions.resp}`;
@@ -17403,6 +17454,9 @@ async function scrapePageContent(url, mode) {
                     };
                 }
             }
+            // v57: surface silent scrape failures too
+            console.warn('[page] firecrawl scrape HTTP ' + _fcRes.status + ' (keyless daily per-IP cap?)');
+            try { window._sahuEngErr = window._sahuEngErr || {}; window._sahuEngErr.firecrawl_scrape = 'HTTP ' + _fcRes.status; } catch (_e) {}
         } catch (e) {}
     }
     // v6: scrape/fetch/browse chain = the FULL v15 keyless proxy set
@@ -17412,10 +17466,14 @@ async function scrapePageContent(url, mode) {
     // - only the third-party CORS proxies that make page skills workable.
     const _pageLegs = [
         (u) => u,
-        (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u),
         (u) => 'https://r.jina.ai/' + u,
+        // v57: keyless markdown reader - works where r.jina.ai 401s (IP
+        // reputation) and corsproxy.io now demands an API key
+        (u) => 'https://urltomarkdown.herokuapp.com/?url=' + encodeURIComponent(u),
         (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
-        (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u)
+        (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
+        // v57: demoted to last - corsproxy.io now 401s without a paid API key
+        (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
     ];
     let body = null;
     for (let _li = 0; _li < _pageLegs.length; _li++) {
@@ -18261,9 +18319,14 @@ async function runFastMode(fullPrompt, container, chatId) {
     // v27: same default set as the AI Overview
     const FAST_ENGINES = DEFAULT_ENGINES;
     const FAST_LIMITS = DEFAULT_ENGINE_CAPS;
-    // v15b: respect the user's engine selection here too
+    // v57: Fast Search is the CHAT DEFAULT - it must stay fast. Only the
+    // quick keyless engines run here, intersected with the user's menu; the
+    // rest of the engine list (google, bing, reddit, firecrawl, ...) belongs
+    // to Research / Search mode (user directive: "other search engines will
+    // be used in research only").
+    const _fastSet = ['wikipedia', 'tinyfish', 'keenable', 'exa', 'youtube', 'duckduckgo_lite', 'twitter'];
     const _fsEng = (Array.isArray(state.activeSearchEngines) ? state.activeSearchEngines : [])
-        .filter(k => k && k !== '__none__' && SEARCH_ENGINES_CONFIG[k]);
+        .filter(k => k && k !== '__none__' && _fastSet.indexOf(k) !== -1);
     const _fsEngines = _fsEng.length ? _fsEng : FAST_ENGINES;
     const _fsLimits = Object.assign({}, FAST_LIMITS, { exa: 8 });
     const userQ = String(fullPrompt || '').replace(/\s+/g, ' ').trim().slice(0, 400);
@@ -19443,12 +19506,27 @@ window._sahuRunAgentSwarm = _sahuRunAgentSwarm;
 function _sahuCustomSkillsPrompt() {
     const list = (state.customSkills || []).filter(s => s.enabled !== false && (state.enabledSkills || []).includes(s.id));
     if (!list.length) return '';
+    // v57: every library skill now has a direct command (SAHU_LIB_CMDS) -
+    // announce it next to the skill so the model and the user can invoke it
+    // deterministically instead of hoping the model follows the directives.
+    const _cmdOf = (id) => {
+        try {
+            const e = (typeof SAHU_LIB_CMDS !== 'undefined' ? SAHU_LIB_CMDS : []).find(x => x[1] === id);
+            return e ? ' [direct invoke: type ' + e[0] + ': <text>]' : '';
+        } catch (e) { return ''; }
+    };
     return '\n\nCUSTOM SKILLS (created by the user - follow these directives whenever they are relevant to the request):\n' +
-        list.map(s => '- SKILL "' + s.name + '"' + (s.desc ? ' (' + s.desc + ')' : '') + ':\n' + s.instructions).join('\n');
+        list.map(s => '- SKILL "' + s.name + '"' + (s.desc ? ' (' + s.desc + ')' : '') + _cmdOf(s.id) + ':\n' + s.instructions).join('\n');
 }
 window._sahuCustomSkillsPrompt = _sahuCustomSkillsPrompt;
 
 async function deleteCustomSkill(id) {
+    // v57: remember deliberately-deleted library skills so the seed-growth
+    // migration never resurrects them
+    if (String(id || '').indexOf('lib_') === 0) {
+        if (!Array.isArray(state._deletedLibSkills)) state._deletedLibSkills = [];
+        if (!state._deletedLibSkills.includes(id)) state._deletedLibSkills.push(id);
+    }
     state.customSkills = (state.customSkills || []).filter(s => s.id !== id);
     state.enabledSkills = (state.enabledSkills || []).filter(x => x !== id);
     saveState();
@@ -20375,9 +20453,12 @@ async function _sahuYahooFetch(ySym) {
     const y = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ySym) + '?interval=1d&range=1d';
     const legs = [
         () => 'https://r.jina.ai/' + y,
+        // v57: keyless reader backstop - r.jina.ai 401s on bad-IP networks
+        () => 'https://urltomarkdown.herokuapp.com/?url=' + encodeURIComponent(y),
         () => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(y),
-        () => 'https://corsproxy.io/?url=' + encodeURIComponent(y),
-        () => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(y)
+        () => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(y),
+        // v57: demoted to last - corsproxy.io now 401s without a paid API key
+        () => 'https://corsproxy.io/?url=' + encodeURIComponent(y)
     ];
     for (const leg of legs) {
         const ctl = new AbortController();
@@ -20838,6 +20919,27 @@ async function _sahuHumanizeTool(text, ctx) {
         return '[HUMANIZE] Diagnosis:\n' + diag + '\n\nHumanized version (show this to the user, then a short "what changed" list from the diagnosis):\n<<<HUMANIZED\n' + rewrite + '\nHUMANIZED>>>';
     } catch (e) { return '[HUMANIZE] model shim failed: ' + String((e && e.message) || e) + '. Humanize directly in your answer instead.'; }
 }
+
+// ---- v57: LIBRARY SKILL runner (COPY: BRAND: CV: QUIZ: ...) -------------
+// The 20 lib skills were declared + prompt-injected only - no trigger, so
+// from the outside they "showed but did nothing". This runs the skill's own
+// instructions through the model shim and returns the finished deliverable.
+async function _sahuLibSkillTool(id, text, ctx) {
+    const s = (typeof SAHU_V80_LIB_SKILLS !== 'undefined' ? SAHU_V80_LIB_SKILLS : []).find(function (x) { return x && x.id === id; }) ||
+              (state.customSkills || []).find(function (x) { return x && x.id === id; });
+    if (!s) return '[SKILL] unknown library skill: ' + id;
+    if (!text) return '[' + String(s.name || id).toUpperCase() + '] no text given - add the text after the command.';
+    try {
+        if (ctx && ctx.addTrace) ctx.addTrace('<div class="v80-chip"><i class="fas fa-wand-magic-sparkles"></i> Skill: ' + escapeHtml(String(s.name || id)) + '</div>');
+        const sys = String(s.instructions || '') +
+            '\n\nApply these directives EXACTLY to the user request below and produce the COMPLETE deliverable in your answer (follow the output format the skill defines).';
+        const out = await _sahuShimCall(sys, text, ctx);
+        return '[' + String(s.name || id).toUpperCase() + '] finished - present the result below to the user as-is (it already follows the skill format):\n<<<SKILL_RESULT\n' + out + '\nSKILL_RESULT>>>';
+    } catch (e) {
+        return '[' + String(s.name || id).toUpperCase() + '] model shim failed: ' + String((e && e.message) || e) + '. Follow the skill instructions directly in your answer instead.';
+    }
+}
+window._sahuLibSkillTool = _sahuLibSkillTool;
 
 // ---- v15 §19: SUMMARIZE — chain FETCH/READ + Piped YouTube transcripts ----
 const SAHU_PIPED_APIS = ['https://api.piped.private.coffee', 'https://pipedapi.ducks.party', 'https://pipedapi.drgns.space'];
@@ -21332,7 +21434,7 @@ function _sahuV80Extract(text, on) {
     const push = (k, a, extra) => { const key = k + '::' + JSON.stringify(a); if (seen.has(key)) return; seen.add(key); reqs.push({ k: k, a: a, x: extra || {} }); };
     const bare = String(text || '').replace(/```[\s\S]*?```/g, (m) => '\n'.repeat((m.match(/\n/g) || []).length));
     const lines = bare.split(/\n/);
-    const DIR = /^[\s\-*_>#`]*(WEATHER|CONVERT|SPEAK|IMGSEARCH|PLACES|STOCK|READ_FILE|FIND_IN_FILES|PDFEDIT|SUMMARIZE|REMIND|NOTED|AUDIT|MEMORY|BRIEF|SCREENSHOT)\b/i;
+    const DIR = /^[\s\-*_>#`]*(WEATHER|CONVERT|SPEAK|IMGSEARCH|PLACES|STOCK|READ_FILE|FIND_IN_FILES|PDFEDIT|SUMMARIZE|REMIND|NOTED|AUDIT|MEMORY|BRIEF|SCREENSHOT|COPY|COPYEDIT|BRAND|CV|REVIEW|QUIZ|MENTOR|PLANSKILL|CROSS|PROBE|UICRIT|TYPESET|ARRANGE|POLISH|HARDEN|DELIGHT|ONBOARD|DATAAUDIT|STATTEST|HEALTH)\b/i;
     for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         let m;
@@ -21379,6 +21481,23 @@ function _sahuV80Extract(text, on) {
             }
             continue;
         }
+        // v57: LIBRARY SKILL commands (COPY: BRAND: CV: QUIZ: ... PLANSKILL:)
+        // - direct routing for the 20 prompt-only skills (see SAHU_LIB_CMDS).
+        let _libHit = null;
+        for (let _lc = 0; _lc < SAHU_LIB_CMDS.length; _lc++) {
+            const _lm = line.match(new RegExp('^[\\s\\-*_>#`]*' + SAHU_LIB_CMDS[_lc][0] + '\\s*:\\s*(.*)$', 'i'));
+            if (_lm) { _libHit = [SAHU_LIB_CMDS[_lc][1], _lm[1]]; break; }
+        }
+        if (_libHit) {
+            if (on(_libHit[0])) {
+                let txt = _libHit[1];
+                let j = i + 1;
+                while (j < lines.length && lines[j].trim() && !DIR.test(lines[j]) && !/^```/.test(lines[j].trim())) { txt += '\n' + lines[j].trim(); j++; }
+                i = j - 1;
+                push('lib_skill', txt.trim(), { id: _libHit[0] });
+            }
+            continue;
+        }
     }
     // gifplan fenced blocks
     if (on('gif_maker')) {
@@ -21405,6 +21524,7 @@ async function _sahuV80Run(req, ctx) {
         case 'pdfedit': return await _sahuPdfEditTool(req.a, ctx);
         case 'translate': return await _sahuTranslateTool(req.x.from, req.x.to, req.a, ctx);
         case 'humanize': return await _sahuHumanizeTool(req.a, ctx);
+        case 'lib_skill': return await _sahuLibSkillTool(req.x && req.x.id, req.a, ctx);
         case 'summarize': return await _sahuSummarizeTool(req.a, ctx);
         case 'remind': return await _sahuRemindTool(req.a, ctx);
         case 'audit_dataset': return await _sahuAuditDatasetTool(req.a, ctx);
@@ -21462,6 +21582,21 @@ const SAHU_V80_LIB_SKILLS = [
     { id: 'lib_data_audit', name: 'Dataset Quality Audit', icon: 'fa-clipboard-check', color: 'purple', desc: 'Quality checks on tabular data across twelve dimensions, report-card output.', instructions: 'DATASET QUALITY AUDIT (Kimi). Given a CSV (pasted or attached), run deterministic checks first (completeness, uniqueness, type validity, range outliers, cross-field consistency, temporal ordering) via AUDIT[type=dataset]: or the Python sandbox, then compose the findings into a report card with per-dimension scores and the offending rows listed. Severity ratings P0/P1/P2 throughout.' },
     { id: 'lib_stat_test', name: 'Auto Stat Test', icon: 'fa-chart-line', color: 'green', desc: 'Chooses and runs the correct statistical test automatically.', instructions: 'AUTO STAT TEST (Kimi). Inspect the data shape (groups, pairing, distribution, sample sizes), state WHICH test applies and WHY (t-test, Mann-Whitney, chi-square, ANOVA, correlation), run it in the Python sandbox (scipy auto-loads), and interpret the output in plain language with effect size and caveats. Output: chosen test + rationale, results table, one-paragraph interpretation.' },
     { id: 'lib_health', name: 'Health Guard', icon: 'fa-heart-pulse', color: 'rose', desc: 'Loads before any health question: evidence-based answers with safety flags and crisis resources.', instructions: 'HEALTH GUARD (Meta AI). When a question touches health, wellness or medicine: answer from established evidence; distinguish consensus from emerging findings; flag red-flag symptoms that warrant a doctor; NEVER diagnose; surface crisis resources appropriate to the user locale when a question suggests distress. Calm, never preached, never withheld.' }
+];
+
+// v57: direct command for every library skill. The 20 lib skills were
+// prompt-only before (declared + injected, no trigger): typing the command
+// routes the text straight through the skill's instructions via the model
+// shim, so each one is actually WORKABLE. Checked against the DIR command
+// set - none collide.
+const SAHU_LIB_CMDS = [
+    ['COPY', 'lib_copywriting'], ['COPYEDIT', 'lib_copy_editor'], ['BRAND', 'lib_brand_naming'],
+    ['CV', 'lib_cv_tailor'], ['REVIEW', 'lib_paper_review'], ['QUIZ', 'lib_bloom_quiz'],
+    ['MENTOR', 'lib_code_mentor'], ['PLANSKILL', 'lib_plan_mode'], ['CROSS', 'lib_cross_examine'],
+    ['PROBE', 'lib_deep_probe'], ['UICRIT', 'lib_critique'], ['TYPESET', 'lib_typeset'],
+    ['ARRANGE', 'lib_arrange'], ['POLISH', 'lib_polish'], ['HARDEN', 'lib_harden'],
+    ['DELIGHT', 'lib_delight'], ['ONBOARD', 'lib_onboard'], ['DATAAUDIT', 'lib_data_audit'],
+    ['STATTEST', 'lib_stat_test'], ['HEALTH', 'lib_health']
 ];
 
 // ---- v15 §settings: memory panel + library group inside Settings > Skills ----
@@ -21730,7 +21865,9 @@ function handleSharedConversation() {
 function setupKeyboardShortcuts() {
     document.addEventListener('keydown', e => {
         // Ctrl+Enter: Send message
-        if (e.ctrlKey && e.key === 'Enter') {
+        // v57: NOT when typing in the composer - its inline handler already
+        // sent; this duplicate sent every Ctrl+Enter twice
+        if (e.ctrlKey && e.key === 'Enter' && !(e.target && e.target.id === 'userInput')) {
             e.preventDefault();
             sendMessage();
         }
@@ -25076,6 +25213,15 @@ try {
                 }
             });
             V916_LIB_IDS.forEach(function (id) { if (have[id]) set[id] = 1; });
+            // v57: the rebuild below REPLACED enabledSkills, so any library
+            // skill missing from an older saved list was silently dropped -
+            // it showed on the skill cards but was never enabled, never
+            // injected, never ran (the "skill that only shows" bug). Re-add
+            // EVERY lib skill present in customSkills (deleted ones excluded).
+            state.customSkills.forEach(function (s) {
+                if (s && s.id && String(s.id).indexOf('lib_') === 0 &&
+                    !(state._deletedLibSkills || []).includes(s.id)) set[s.id] = 1;
+            });
             // rebuild in a stable order: base skills -> core extras -> library
             var ordered = [];
             SAHU_SKILLS.forEach(function (s) { if (set[s.id]) ordered.push(s.id); });
@@ -27837,7 +27983,10 @@ document.addEventListener('click', function (e) {
             var rest = s.slice(head.length).replace(/^\s+/, '');
             var lang = PREFIX[w0];
             if (lang && rest) { return runLang(lang, rest, mySess); } /* one-shot: the default stays */
-            if (lang && !rest) { setLang(lang); print('runtime: ' + lang + ' - bare lines now run here (prefix another language or type the command after it)', 'st-dim'); print(''); return; }
+            if (lang && !rest) {
+                if (w0 === 'busybox') { return runLang('sh', 'busybox', mySess); } /* bare `busybox` lists the applets */
+                setLang(lang); print('runtime: ' + lang + ' - bare lines now run here (prefix another language or type the command after it)', 'st-dim'); print(''); return;
+            }
             return runLang(curLang, s, mySess);
         }
 
@@ -27879,6 +28028,8 @@ document.addEventListener('click', function (e) {
         '.sahwe-tabs::-webkit-scrollbar{display:none;}',
         '.sahwe-tab{border:1px solid var(--border,#d8dee9);background:transparent;color:var(--text,#223);border-radius:9px 9px 0 0;padding:.45rem .8rem;font:500 .78rem system-ui;cursor:pointer;white-space:nowrap;flex:0 0 auto;}',
         '.sahwe-tab.on{background:var(--accent,#4c6fff);color:#fff;border-color:var(--accent,#4c6fff);}',
+        // v57: the old header subtitle moved here (was "Web Engine — single-file...")
+        '.sahwe-sub{flex:1 0 auto;align-self:center;text-align:right;font:400 .72rem system-ui;color:var(--text-secondary,#7a8699);padding:0 .2rem .3rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}',
         // v53: the result fills whatever height is left - no dead space under it
         '.sahwe-body{flex:1;overflow:auto;padding:.9rem .9rem calc(env(safe-area-inset-bottom, 0px) + 1rem);display:flex;flex-direction:column;}',
         '.sahwe-url{display:flex;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap;}',
@@ -27903,19 +28054,20 @@ document.addEventListener('click', function (e) {
         ov.className = 'sahwe-ov';
         ov.innerHTML =
           '<div class="sahwe-box">' +
-            '<div class="sahwe-hd"><i class="fas fa-code"></i><span>Web Engine &mdash; single-file page fetch &amp; parse/render</span>' +
+            '<div class="sahwe-hd"><i class="fas fa-code"></i><span>Web Engine</span>' +
               '<button class="sahwe-x" title="Close"><i class="fas fa-times"></i></button></div>' +
             '<div class="sahwe-tabs">' +
               '<button class="sahwe-tab on" data-t="dom">DOMParser</button>' +
               '<button class="sahwe-tab" data-t="iframe">iframe (JS+CSS)</button>' +
               '<button class="sahwe-tab" data-t="linkedom">LinkeDOM</button>' +
               '<button class="sahwe-tab" data-t="cheerio">Cheerio</button>' +
+              '<span class="sahwe-sub">single-file page fetch &amp; parse/render</span>' +
             '</div>' +
             '<div class="sahwe-body">' +
               '<div class="sahwe-url"><input id="sahwe-u" placeholder="https://example.com" /><button id="sahwe-go">Fetch &amp; parse</button><button id="sahwe-paste" title="Paste raw HTML instead of fetching">Paste HTML</button></div>' +
               '<div class="sahwe-note" id="sahwe-via"></div>' +
               '<div class="sahwe-sel" id="sahwe-selrow"><input id="sahwe-sel" placeholder="CSS selector (optional), e.g. a / h1 / meta[property=og:title]" /><button id="sahwe-q">Query</button></div>' +
-              '<div class="sahwe-out" id="sahwe-out">Fetch a page above, or press About for what is buildable in a single file and why.</div>' +
+              '<div class="sahwe-out" id="sahwe-out">Fetch a page above, or press Paste HTML to paste raw markup.</div>' +
               '<div id="sahwe-framehost"></div>' +
             '</div>' +
           '</div>';

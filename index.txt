@@ -27822,14 +27822,16 @@ document.addEventListener('click', function (e) {
         '.sahwe-box{width:100%;height:100%;max-height:none;display:flex;flex-direction:column;border-radius:0;overflow:hidden;background:var(--surface,#fff);border:0;box-shadow:none;}',
         '.sahwe-hd{display:flex;align-items:center;gap:.6rem;padding:calc(env(safe-area-inset-top, 0px) + .7rem) .9rem .7rem;border-bottom:1px solid var(--border,#d8dee9);font:600 .85rem/1.2 system-ui,sans-serif;color:var(--text,#223);}',
         '.sahwe-hd button{margin-left:auto;}',
-        '.sahwe-tabs{display:flex;gap:.25rem;padding:.5rem .9rem 0;flex-wrap:wrap;}',
-        '.sahwe-tab{border:1px solid var(--border,#d8dee9);background:transparent;color:var(--text,#223);border-radius:9px 9px 0 0;padding:.4rem .7rem;font:500 .74rem system-ui;cursor:pointer;}',
+        // v52: one line, scrolls sideways instead of wrapping onto a second row
+        '.sahwe-tabs{display:flex;gap:.35rem;padding:.5rem .9rem 0;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;}',
+        '.sahwe-tabs::-webkit-scrollbar{display:none;}',
+        '.sahwe-tab{border:1px solid var(--border,#d8dee9);background:transparent;color:var(--text,#223);border-radius:9px 9px 0 0;padding:.45rem .8rem;font:500 .78rem system-ui;cursor:pointer;white-space:nowrap;flex:0 0 auto;}',
         '.sahwe-tab.on{background:var(--accent,#4c6fff);color:#fff;border-color:var(--accent,#4c6fff);}',
         '.sahwe-body{flex:1;overflow:auto;padding:.9rem .9rem calc(env(safe-area-inset-bottom, 0px) + 1rem);}',
         '.sahwe-url{display:flex;gap:.5rem;margin-bottom:.6rem;flex-wrap:wrap;}',
         '.sahwe-url input{flex:1;min-width:220px;border:1px solid var(--border,#d8dee9);border-radius:9px;padding:.5rem .7rem;font:400 .82rem system-ui;background:var(--bg,#fff);color:var(--text,#223);}',
         '.sahwe-url button,.sahwe-actions button{border:1px solid var(--accent,#4c6fff);background:var(--accent,#4c6fff);color:#fff;border-radius:9px;padding:.45rem .8rem;font:500 .8rem system-ui;cursor:pointer;}',
-        '.sahwe-out{border:1px solid var(--border,#d8dee9);border-radius:10px;padding:.7rem .8rem;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--text,#223);background:var(--bg,#fff);white-space:pre-wrap;word-break:break-word;max-height:none;min-height:40vh;overflow:auto;}',
+        '.sahwe-out{border:1px solid var(--border,#d8dee9);border-radius:10px;padding:.7rem .8rem;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;color:var(--text,#223);background:var(--bg,#fff);white-space:pre-wrap;word-break:break-word;max-height:none;min-height:0;overflow:auto;}',
         '.sahwe-sel{display:flex;gap:.5rem;margin:.6rem 0;flex-wrap:wrap;}',
         '.sahwe-sel input{flex:1;min-width:160px;border:1px solid var(--border,#d8dee9);border-radius:9px;padding:.45rem .6rem;font:400 .8rem ui-monospace,monospace;background:var(--bg,#fff);color:var(--text,#223);}',
         '.sahwe-note{font:400 .72rem system-ui;color:#7a8699;margin:.5rem 0;}',
@@ -27855,7 +27857,6 @@ document.addEventListener('click', function (e) {
               '<button class="sahwe-tab" data-t="iframe">iframe (JS+CSS)</button>' +
               '<button class="sahwe-tab" data-t="linkedom">LinkeDOM</button>' +
               '<button class="sahwe-tab" data-t="cheerio">Cheerio</button>' +
-              '<button class="sahwe-tab" data-t="about">About</button>' +
             '</div>' +
             '<div class="sahwe-body">' +
               '<div class="sahwe-url"><input id="sahwe-u" placeholder="https://example.com" /><button id="sahwe-go">Fetch &amp; parse</button><button id="sahwe-paste" title="Paste raw HTML instead of fetching">Paste HTML</button></div>' +
@@ -27878,7 +27879,7 @@ document.addEventListener('click', function (e) {
         ov.querySelector('#sahwe-q').onclick = function () { query(); };
         ov.querySelector('#sahwe-sel').addEventListener('keydown', function (e) { if (e.key === 'Enter') query(); });
         setTab('dom');
-        renderAbout();
+        renderHint();
     }
 
     function setTab(t) {
@@ -28082,6 +28083,17 @@ document.addEventListener('click', function (e) {
     }
 
     /* ------------- about ------------- */
+    // v52: what the panel shows before anything is fetched
+    function renderHint() {
+        var el = S.el.querySelector('#sahwe-out');
+        if (!el) return;
+        el.className = 'sahwe-out';
+        el.innerHTML = '<div style="font:600 .95rem system-ui;margin-bottom:.35rem;">Enter a URL and press Fetch &amp; parse</div>' +
+            '<div style="font:400 .82rem system-ui;color:var(--text-secondary,#7a8699);line-height:1.5;">' +
+            'A page is fetched through the proxy chain and shown four ways: DOMParser (text), iframe (real render), LinkeDOM and Cheerio (CSS selectors). ' +
+            'Pictures, PDFs and archives open as themselves. If a site blocks the browser, use Paste HTML or Open in a new tab.</div>';
+    }
+
     function renderAbout() {
         var el = S.el.querySelector('#sahwe-out');
         el.className = 'sahwe-out sahwe-about';

@@ -3287,6 +3287,34 @@
             font-size: var(--ai-font-size, 1.3125rem) !important; line-height: 1.7; }
         .ai-eagle { width: 1.25rem; height: 1rem; flex: 0 0 auto; object-fit: contain; }
 
+        /* v49: model sheet, reference look - segmented control, provider cards
+           with a chevron, plain model rows, Add provider at the bottom */
+        #sahuModelSeg { background: var(--bg-tertiary) !important; }
+        #sahuModelSeg .sahu-seg-btn { transition: background .15s ease, color .15s ease; }
+        #sahuModelSeg .sahu-seg-btn.active { box-shadow: 0 1px 2px rgba(0,0,0,.10); }
+        .mprov { border: 1px solid var(--border); border-radius: 16px; margin-bottom: 0.6rem; overflow: hidden; background: var(--bg-secondary); }
+        .mprov-h { display: flex; align-items: center; gap: 0.65rem; padding: 0.9rem 1rem; cursor: pointer; }
+        .mprov-icon { width: 1.6rem; display: inline-flex; justify-content: center; font-size: 1.05rem; }
+        .mprov-name { font-weight: 650; font-size: 0.98rem; }
+        .mprov-chev { margin-left: auto; opacity: .55; transition: transform .18s ease; }
+        .mprov.open .mprov-chev { transform: rotate(180deg); }
+        .mprov-body { display: none; }
+        .mprov.open .mprov-body { display: block; }
+        .mrow { display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+        .mrow input { margin: 0; }
+        .mrow-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .mprov-actions { display: flex; gap: 0.75rem; padding: 0.6rem 1rem 0.9rem; border-top: 1px solid var(--border); }
+        .mprov-actions button { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+        .msheet-add { width: 100%; margin-top: 0.4rem; padding: 0.85rem; border-radius: 999px; border: 1px solid var(--border);
+            background: var(--bg-secondary); font: inherit; font-weight: 650; cursor: pointer; }
+        .mlocal-empty { text-align: center; padding: 2.2rem 1rem 1.4rem; }
+        .mlocal-box { width: 3.6rem; height: 3.6rem; margin: 0 auto 1rem; border-radius: 14px; background: var(--bg-tertiary);
+            display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: var(--text-secondary); }
+        .mlocal-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 0.3rem; }
+        .mlocal-sub { color: var(--text-secondary); font-size: 0.88rem; }
+        .mlocal-browse { width: 100%; padding: 0.9rem; border-radius: 999px; border: 1px solid var(--border);
+            background: var(--bg-secondary); font: inherit; font-weight: 650; cursor: pointer; }
+
         /* v44: one-tap "open in a new tab" - the only path that works when the
            browser refuses extension navigation (Orion on iOS, for example) */
         .open-tab-card {
@@ -7623,7 +7651,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
             <div class="modal-header">
                 <h2 class="modal-title">
                     <i class="fas fa-cubes"></i>
-                    <span>Model Configuration</span>
+                    <span>Model</span>
                 </h2>
                 <button onclick="closeModelSelector()" class="modal-close-btn">
                     <i class="fas fa-times"></i>
@@ -7637,7 +7665,6 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                     <button type="button" class="sahu-seg-btn active" data-seg="cloud" onclick="sahuModelTab('cloud')"
                         style="flex:1;border:0;background:var(--bg-secondary);border-radius:999px;padding:0.5rem;font:inherit;font-weight:650;color:var(--text-primary);cursor:pointer;">Cloud</button>
                 </div>
-                <p class="model-selector-hint">Pick the models you want to use. Use "⇣ Fetch models" to load the live model list from any provider, then select what you need.</p>
                 <div id="modelSelectorContent" class="model-selector-content">
                     <!-- Dynamically populated -->
                 </div>
@@ -10520,24 +10547,25 @@ window.sahuRemoveLocalModel = function (name) {
 };
 function _sahuRenderLocal() {
     var list = window.sahuLocalModels();
-    var rows = list.length
-        ? list.map(function (m) {
-            return '<div style="display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:12px;margin-bottom:0.4rem;">' +
-                '<i class="fas fa-microchip"></i>' +
-                '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(m.name) + '</span>' +
-                '<span style="opacity:.6;font-size:.75rem;">' + formatBytes(m.size || 0) + '</span>' +
-                '<button type="button" onclick="sahuRemoveLocalModel(\'' + String(m.name).replace(/'/g, '') + '\')" style="border:0;background:transparent;color:var(--text-secondary);cursor:pointer;">\u2715</button>' +
-                '</div>';
-        }).join('')
-        : '<div style="text-align:center;padding:1.6rem 0.5rem;color:var(--text-secondary);">' +
-          '<div style="font-size:2rem;margin-bottom:0.4rem;">\ud83d\udce6</div>' +
-          '<div style="font-weight:650;color:var(--text-primary);margin-bottom:0.25rem;">No local models yet</div>' +
-          '<div style="font-size:.82rem;">Pick a model file from this device to list it here</div></div>';
-    return '<div style="padding:0.2rem 0;">' + rows +
-        '<button type="button" onclick="sahuBrowseLocalModels()" style="width:100%;margin-top:0.6rem;padding:0.7rem;border-radius:999px;border:1px solid var(--border);background:var(--bg-secondary);font:inherit;font-weight:650;cursor:pointer;">' +
-        'Browse models</button>' +
-        '<div style="font-size:.72rem;color:var(--text-muted);margin-top:0.5rem;line-height:1.4;">Files stay on this device. Running them needs a local engine, which this build does not include - cloud models keep working as usual.</div>' +
-        '</div>';
+    if (!list.length) {
+        return '<div class="mlocal-empty">' +
+            '<div class="mlocal-box"><i class="fas fa-box-open"></i></div>' +
+            '<div class="mlocal-title">No models yet</div>' +
+            '<div class="mlocal-sub">Download a model to start chatting</div>' +
+            '</div>' +
+            '<button type="button" class="mlocal-browse" onclick="sahuBrowseLocalModels()">Browse models</button>';
+    }
+    var rows = list.map(function (m) {
+        return '<div class="mrow" style="border:1px solid var(--border);border-radius:12px;margin-bottom:0.4rem;">' +
+            '<i class="fas fa-microchip" style="opacity:.6"></i>' +
+            '<span class="mrow-name">' + escapeHtml(m.name) + '</span>' +
+            '<span style="opacity:.6;font-size:.75rem;">' + formatBytes(m.size || 0) + '</span>' +
+            '<button type="button" onclick="sahuRemoveLocalModel(\'' + String(m.name).replace(/'/g, '') + '\')" style="border:0;background:transparent;color:var(--text-secondary);cursor:pointer;">\u2715</button>' +
+            '</div>';
+    }).join('');
+    return '<div style="padding:0.2rem 0;">' + rows + '</div>' +
+        '<button type="button" class="mlocal-browse" onclick="sahuBrowseLocalModels()">Browse models</button>' +
+        '<div style="font-size:.72rem;color:var(--text-muted);margin-top:0.6rem;text-align:center;line-height:1.4;">Files stay on this device</div>';
 }
 
 function renderModelSelector() {
@@ -10559,61 +10587,47 @@ function renderModelSelector() {
         const selected = state.selectedModels.find(
             m => m.provider === providerKey && m.modelKey === modelKey
         );
-        return `
-                    <div class="model-card ${selected ? 'selected' : ''}">
-                        <input type="checkbox" class="model-checkbox"
-                            ${selected ? 'checked' : ''}
-                            onchange="toggleModelSelection('${providerKey}', '${_v66q(modelKey)}', '${_v66q(modelId)}', this.checked)">
-                        <div class="model-info">
-                            <div class="model-name">${escapeHtml(String(modelKey))}</div>
-                        </div>
-                    </div>
-                    `;
+        return `<label class="mrow" style="cursor:pointer;">
+            <input type="checkbox" class="model-checkbox"
+                ${selected ? 'checked' : ''}
+                onchange="toggleModelSelection('${providerKey}', '${_v66q(modelKey)}', '${_v66q(modelId)}', this.checked)">
+            <span class="mrow-name">${escapeHtml(String(modelKey))}</span>
+        </label>`;
     };
     const _v66Section = (providerKey, provider, isCustom) => {
         const _models = _v66Models(providerKey, provider.models);
+        const _all = Object.entries(_models);
+        const _sel = _all.filter(([mk]) => state.selectedModels.some(m => m.provider === providerKey && m.modelKey === mk));
+        // nothing selected yet -> show the whole list, not an empty card
+        const _rest = _sel.length ? _all.filter(([mk]) => !_sel.some(x => x[0] === mk)) : [];
+        const _id = 'more-' + providerKey;
         return `
-        <div class="model-provider-section">
-            <div class="model-provider-header">
-                <div class="model-provider-title">
-                    <span class="model-provider-icon">${isCustom ? '\ud83d\udd27' : provider.icon}</span>
-                    <span class="model-provider-name">${escapeHtml(String(provider.name))}${isCustom ? ' (Custom)' : ''}</span>
-                    <span class="model-provider-count">(${Object.keys(_models).length})</span>
-                </div>
-                <div style="display:flex; gap:6px; align-items:center;">
-                    <button onclick="fetchProviderModelsUI('${providerKey}', 'mfres-${providerKey}')" class="model-provider-fetch">&#8675; Fetch models</button>
-                    <button onclick="toggleAllModels('${providerKey}')" class="model-provider-select-all">
-                        Select All/None
-                    </button>
-                </div>
+        <div class="mprov" id="mprov-${providerKey}">
+            <div class="mprov-h" onclick="this.parentNode.classList.toggle('open')">
+                <span class="mprov-icon">${isCustom ? '\ud83d\udd27' : provider.icon}</span>
+                <span class="mprov-name">${escapeHtml(String(provider.name))}${isCustom ? ' (Custom)' : ''}</span>
+                <i class="fas fa-chevron-down mprov-chev"></i>
             </div>
-            <div class="model-provider-list">
-                ${(() => {
-                    // v46: only the SELECTED models are shown by default; the rest
-                    // sit behind "Show all" so a fetched 100-model list is not a wall
-                    const _all = Object.entries(_models);
-                    const _sel = _all.filter(([mk]) => state.selectedModels.some(m => m.provider === providerKey && m.modelKey === mk));
-                    const _rest = _all.filter(([mk]) => !_sel.includes(_all.find(x => x[0] === mk)));
-                    const _id = 'more-' + providerKey;
-                    const _shown = _sel.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('');
-                    const _hidden = _rest.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('');
-                    if (!_rest.length) return _shown || '';
-                    return _shown +
-                        '<div id="' + _id + '" style="display:none">' + _hidden + '</div>' +
-                        '<button type="button" class="model-provider-fetch" style="margin:0.35rem 0.6rem" onclick="(function(b){var d=document.getElementById(\'' + _id + '\');var open=d.style.display!==\'none\';d.style.display=open?\'none\':\'\';b.textContent=open?\'Show all (' + _rest.length + ')\':\'Hide unselected\';})(this)">Show all (' + _rest.length + ')</button>';
-                })()}
-                ${Object.keys(_models).length === 0 ? '<div class="text-[11px] text-[var(--text-secondary)] p-3">No models configured yet - click "&#8675; Fetch models" to load the live list from this provider (API key required).</div>' : ''}
+            <div class="mprov-body">
+                ${(_sel.length ? _sel : _all).map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('')}
+                ${_rest.length ? '<div id="' + _id + '" style="display:none">' + _rest.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('') + '</div>' : ''}
+                ${_all.length === 0 ? '<div class="mrow" style="opacity:.7">No models yet - use Fetch models</div>' : ''}
+                <div class="mprov-actions">
+                    <button type="button" onclick="fetchProviderModelsUI('${providerKey}', 'mfres-${providerKey}')">&#8675; Fetch models</button>
+                    <button type="button" onclick="toggleAllModels('${providerKey}')">Select all / none</button>
+                    ${_rest.length ? '<button type="button" onclick="(function(b){var d=document.getElementById(\'' + _id + '\');var o=d.style.display!==\'none\';d.style.display=o?\'none\':\'\';b.textContent=o?\'Show all (' + _rest.length + ')\':\'Hide unselected\';})(this)">Show all (' + _rest.length + ')</button>' : ''}
+                </div>
+                <div id="mfres-${providerKey}" class="provider-fetch-result"></div>
             </div>
-            <div id="mfres-${providerKey}" class="provider-fetch-result"></div>
-        </div>
-        `;
+        </div>`;
     };
+
     // v46: a provider shows up only when it is usable - it has a key stored, or
-    // it is the built-in keyless one
+    // it is one of the built-in keyless ones
     const _configured = (key, provider) => {
         try {
-            if (key === 'nvidia') return true;                     // ships with a fallback key
-            if (key === 'pollinations') return true;               // keyless
+            if (key === 'nvidia') return true;
+            if (key === 'pollinations') return true;
             const k = localStorage.getItem(provider && provider.keyName ? provider.keyName : '');
             if (k && String(k).trim()) return true;
             return !!localStorage.getItem('sahu_' + key + '_key');
@@ -10629,6 +10643,9 @@ function renderModelSelector() {
         html += _v66Section(provider.id, provider, true);
     });
 
+    if (html) {
+        html += '<button type="button" class="msheet-add" onclick="closeModelSelector(); openSettings();">Add provider</button>';
+    }
     container.innerHTML = html || '<div class="text-center py-8 text-[var(--text-secondary)]">No providers selected. Go to Settings → Active Providers to enable providers.</div>';
     
     if (countEl) countEl.textContent = state.selectedModels.length;

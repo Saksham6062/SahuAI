@@ -3319,7 +3319,17 @@
         #sahuModelSeg { display: flex; gap: 0; margin: 0.15rem 1rem 0.7rem; background: rgba(120,120,128,0.12); border-radius: 14px; padding: 3px; flex-shrink: 0; }
         #sahuModelSeg .sahu-seg-btn { flex: 1; border: 0; background: transparent; border-radius: 11px; padding: 0.55rem 0; font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--text-primary); cursor: pointer; transition: background .15s ease; }
         #sahuModelSeg .sahu-seg-btn.active { background: rgba(120,120,128,0.26); }
-        .msheet-body { padding: 0 1rem 1.1rem; gap: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        /* v56: the body is the scroller - it has to be allowed to shrink,
+           otherwise its content is clipped by the sheet and nothing scrolls */
+        .msheet-body { padding: 0 1rem 1.1rem; gap: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+            flex: 1 1 auto; min-height: 0; overscroll-behavior: contain; }
+        #modelSelectorModal .modal-container.msheet { overflow: hidden; }
+        /* the sheet body carries both classes - keep it as the scroller */
+        #modelSelectorModal .msheet-body.model-selector-content { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
+        /* v56b: the provider cards must NOT shrink - a flex column was squashing
+           them, so their rows were clipped and nothing could scroll */
+        #modelSelectorModal .model-selector-content > * { flex: 0 0 auto; }
+        #modelSelectorModal .mprov { flex: 0 0 auto; }
         .mtype { font-size: .66rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(120,120,128,0.14); color: var(--text-secondary); white-space: nowrap; }
         .mprov { border-radius: 16px; margin-bottom: 0.55rem; overflow: hidden; background: rgba(120,120,128,0.10); }
         .mprov-h { display: flex; align-items: center; gap: 0.7rem; padding: 0.9rem 1rem; cursor: pointer; }

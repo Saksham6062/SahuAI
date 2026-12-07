@@ -27926,6 +27926,11 @@ document.addEventListener('click', function (e) {
         throw new Error('All fetch routes failed (page blocked, offline, or proxies unreachable). Use "Paste HTML" instead - browser CORS rules are the limit of any single client-side file, not a bug here.');
     }
 
+    // v50: a picture / PDF / archive is not HTML - do not try to parse it
+    function _isBinaryUrl(u) {
+        return /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif|ico|pdf|zip|rar|7z|tar|gz|mp4|webm|mov|mp3|wav|ogg|docx?|xlsx?|pptx?)$/i.test(String(u).split('?')[0]);
+    }
+
     async function go() {
         ensureUI();
         var url = S.el.querySelector('#sahwe-u').value.trim();
@@ -27934,6 +27939,22 @@ document.addEventListener('click', function (e) {
         S.url = url;
         var outEl = S.el.querySelector('#sahwe-out');
         var viaEl = S.el.querySelector('#sahwe-via');
+
+        // v50: show the file itself instead of failing on a parse
+        if (_isBinaryUrl(url)) {
+            var isImg = /\.(png|jpe?g|gif|webp|bmp|svg|avif|heic|heif|ico)$/i.test(url.split('?')[0]);
+            outEl.className = 'sahwe-out';
+            outEl.innerHTML = isImg
+                ? '<img src="' + url + '" alt="" style="max-width:100%;border-radius:10px;display:block;">'
+                : '<iframe src="' + url + '" style="width:100%;height:60vh;border:1px solid var(--border,#d8dee9);border-radius:10px;"></iframe>';
+            outEl.innerHTML += '<div style="margin-top:.6rem;font-size:.8rem;">' +
+                '<a href="' + url + '" target="_blank" rel="noopener">Open in a new tab</a> - this is the file itself, not a page, so there is nothing to parse.' +
+                '</div>';
+            viaEl.textContent = 'Shown directly (' + (isImg ? 'image' : 'file') + ')';
+            S.html = ''; S.via = 'binary';
+            return;
+        }
+
         outEl.textContent = 'Fetching ' + url + ' ...';
         viaEl.textContent = '';
         try {
@@ -27943,7 +27964,13 @@ document.addEventListener('click', function (e) {
             setTab(S.tab === 'about' ? 'dom' : S.tab);
         } catch (e) {
             S.html = ''; S.via = '';
-            outEl.textContent = '[!] ' + (e && e.message || e);
+            // v50: always leave a way forward - open it yourself
+            outEl.className = 'sahwe-out';
+            outEl.innerHTML = '<div>[!] ' + (e && e.message || e) + '</div>' +
+                '<div style="margin-top:.7rem;display:flex;gap:.5rem;flex-wrap:wrap;">' +
+                '<a href="' + url + '" target="_blank" rel="noopener" style="padding:.5rem .9rem;border-radius:999px;background:var(--accent,#4f46e5);color:#fff;text-decoration:none;font-weight:600;font-size:.85rem;">Open in a new tab</a>' +
+                '<button type="button" onclick="this.closest(\'.sahwe-out\').querySelector(\'a\').click()" style="display:none"></button>' +
+                '</div>';
         }
     }
 

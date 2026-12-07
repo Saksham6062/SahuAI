@@ -13060,7 +13060,22 @@ async function renderDiscovery(force) {
             <i class="fas fa-circle-notch animate-spin"></i> Pulling news from Keenable, YouTube, Exa, Facebook and X…
         </div>`;
     try {
-        await _discoveryFetch();
+        // v58: the spinner used to sit on "Pulling news…" forever when an engine
+        // hung. A hard deadline ends it and shows what happened.
+        var _timedOut = false;
+        await Promise.race([
+            _discoveryFetch(),
+            new Promise(function (res) { setTimeout(function () { _timedOut = true; res(); }, 15000); })
+        ]);
+        if (_timedOut && !_discoveryItems.length) {
+            c.innerHTML = `
+                <div class="col-span-full text-center text-xs text-[var(--text-secondary)]" style="padding:1.25rem 0">
+                    The news engines did not answer in time.
+                    <button type="button" class="discovery-refresh" style="display:inline-flex;margin-left:.5rem" onclick="refreshDiscovery()">Try again</button>
+                </div>`;
+            c.dataset.loaded = '1';
+            return;
+        }
         if (!_discoveryItems.length) {
             c.innerHTML = `
                 <div class="col-span-full text-center text-xs text-[var(--text-secondary)]" style="padding:1.25rem 0">

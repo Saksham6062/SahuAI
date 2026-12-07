@@ -10511,15 +10511,40 @@ function renderModelSelector() {
                 </div>
             </div>
             <div class="model-provider-list">
-                ${Object.entries(_models).map(([modelKey, modelId]) => _v66Card(providerKey, modelKey, modelId)).join('')}
+                ${(() => {
+                    // v46: only the SELECTED models are shown by default; the rest
+                    // sit behind "Show all" so a fetched 100-model list is not a wall
+                    const _all = Object.entries(_models);
+                    const _sel = _all.filter(([mk]) => state.selectedModels.some(m => m.provider === providerKey && m.modelKey === mk));
+                    const _rest = _all.filter(([mk]) => !_sel.includes(_all.find(x => x[0] === mk)));
+                    const _id = 'more-' + providerKey;
+                    const _shown = _sel.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('');
+                    const _hidden = _rest.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('');
+                    if (!_rest.length) return _shown || '';
+                    return _shown +
+                        '<div id="' + _id + '" style="display:none">' + _hidden + '</div>' +
+                        '<button type="button" class="model-provider-fetch" style="margin:0.35rem 0.6rem" onclick="(function(b){var d=document.getElementById(\'' + _id + '\');var open=d.style.display!==\'none\';d.style.display=open?\'none\':\'\';b.textContent=open?\'Show all (' + _rest.length + ')\':\'Hide unselected\';})(this)">Show all (' + _rest.length + ')</button>';
+                })()}
                 ${Object.keys(_models).length === 0 ? '<div class="text-[11px] text-[var(--text-secondary)] p-3">No models configured yet - click "&#8675; Fetch models" to load the live list from this provider (API key required).</div>' : ''}
             </div>
             <div id="mfres-${providerKey}" class="provider-fetch-result"></div>
         </div>
         `;
     };
+    // v46: a provider shows up only when it is usable - it has a key stored, or
+    // it is the built-in keyless one
+    const _configured = (key, provider) => {
+        try {
+            if (key === 'nvidia') return true;                     // ships with a fallback key
+            if (key === 'pollinations') return true;               // keyless
+            const k = localStorage.getItem(provider && provider.keyName ? provider.keyName : '');
+            if (k && String(k).trim()) return true;
+            return !!localStorage.getItem('sahu_' + key + '_key');
+        } catch (e) { return false; }
+    };
     Object.entries(PROVIDERS).forEach(([providerKey, provider]) => {
         if (!state.activeProviders.includes(providerKey)) return;
+        if (!_configured(providerKey, provider)) return;
         html += _v66Section(providerKey, provider, false);
     });
     state.customProviders.forEach(provider => {
@@ -10683,7 +10708,10 @@ async function handleFileUpload(event) {
         break;
     }
     try {
-        const isImage = file.type.startsWith('image/');
+        // v46: iOS frequently hands over an empty MIME type for a PNG picked in
+        // Files, which made the chip show a document icon instead of the picture
+        const _imgExt = /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/i.test(file.name || '');
+        const isImage = file.type.startsWith('image/') || (!file.type && _imgExt);
         const isPDF = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
         // v15: audio/video routing - these must NEVER fall into the text
         // branch (binary garbage was being sent to the model as "content")
@@ -10704,7 +10732,7 @@ async function handleFileUpload(event) {
             state.uploadedImageMimeType = file.type;
             state.uploadedVideoFrames = null;
             // v15: images join the Session files pool too
-            _sahuPoolRegister({ name: file.name, size: file.size, kind: 'image', meta: 'image (vision models only)' });
+            _sahuPoolRegister({ name: file.name, size: file.size, kind: 'image', meta: 'image (vision models only)', base64: state.uploadedImageBase64 });
         } else if (isPDF) {
             // Keep the base64 leg for vision models that accept PDF input...
             const base64 = await new Promise((resolve, reject) => {
@@ -15805,6 +15833,16 @@ window.sahuOpenBrowser = function () {
     } catch (e) {
         try { if (window.SahuWeb && window.SahuWeb.open) window.SahuWeb.open(); } catch (err) {}
     }
+};
+
+// v46: open a session file from the pool (the data URL is too long to inline)
+window.sahuPoolView = function (name) {
+    try {
+        const pool = window.__sahuDocPool || [];
+        const f = pool.find(x => x && x.name === name);
+        if (!f || !f.base64) { if (typeof showToast === 'function') showToast('No preview for this file', 'error'); return; }
+        window.sahuShotView(f.base64, '');
+    } catch (e) {}
 };
 
 window.sahuShotClose = function () {
@@ -22729,7 +22767,13 @@ function sahuMenuViewFiles() {
     var pool = window.__sahuDocPool || [];
     var rows = pool.length
         ? pool.map(function (f) {
-            return '<div class="sahu-modal-item"><span><i class="fas fa-file-lines"></i> ' + escapeHtml(f.name || 'file') + '</span><span style="opacity:.65;font-size:.75rem">' + escapeHtml(f.meta || f.kind || '') + ' &middot; ' + (f.size ? (f.size / 1024).toFixed(1) + ' KB' : '') + '</span></div>';
+            // v46: images show their picture and open in the viewer on tap
+            var isImg = /^image/i.test(String(f.meta || '')) || /\.(png|jpe?g|gif|webp|bmp|svg|heic|heif|avif)$/i.test(f.name || '');
+            var thumb = (isImg && f.base64)
+                ? '<img src="' + escapeAttr(f.base64) + '" style="width:2.2rem;height:2.2rem;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:0.5rem;">'
+                : '<i class="fas fa-file-lines" style="margin-right:0.5rem;"></i>';
+            var openable = (isImg && f.base64) ? ' onclick="sahuPoolView(\'' + String(f.name).replace(/'/g, '') + '\')"' : '';
+            return '<div class="sahu-modal-item"' + openable + ((isImg && f.base64) ? ' style="cursor:zoom-in"' : '') + '>' + '<span>' + thumb + escapeHtml(f.name || 'file') + '</span><span style="opacity:.65;font-size:.75rem">' + escapeHtml(f.meta || f.kind || '') + ' &middot; ' + (f.size ? (f.size / 1024).toFixed(1) + ' KB' : '') + '</span></div>';
         }).join('')
         : '<div class="sahu-modal-item">No files attached this session.<br><span style="opacity:.65;font-size:.78rem">Use the paperclip / plus button in the chatbar - attached files are readable by READ_FILE, FIND_IN_FILES and PDFEDIT.</span></div>';
     sahuModal('Session files', rows);

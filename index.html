@@ -27981,6 +27981,10 @@ document.addEventListener('click', function (e) {
             var head = s.split(/\s+/)[0];
             var w0 = head.toLowerCase();
             var rest = s.slice(head.length).replace(/^\s+/, '');
+            // v59: text browser commands
+            if (w0 === 'browse' || w0 === 'lynx' || w0 === 'w3m' || w0 === 'links') { return browse(rest); }
+            if (w0 === 'open' && /^\d+$/.test(rest)) { return openLink(rest); }
+            if (w0 === 'back') { return back(); }
             var lang = PREFIX[w0];
             if (lang && rest) { return runLang(lang, rest, mySess); } /* one-shot: the default stays */
             if (lang && !rest) {
@@ -27990,7 +27994,67 @@ document.addEventListener('click', function (e) {
             return runLang(curLang, s, mySess);
         }
 
-        return { open: open, close: close, run: run };
+        /* ---- v59: text browser (lynx-style) ---------------------------------
+           A real Chromium/Gecko cannot run inside the wasm Linux (too much RAM,
+           emulated CPU, no GPU). What CAN run - here and in dash/BusyBox - is a
+           text browser: fetch, strip to readable text, number the links.       */
+        var _browse = { stack: [], links: [] };
+
+        function _absUrl(u) {
+            var t = String(u || '').trim();
+            if (!t) return '';
+            if (/^https?:\/\//i.test(t)) return t;
+            if (t.indexOf('//') === 0) return 'https:' + t;
+            return 'https://' + t;
+        }
+
+        async function browse(url) {
+            var target = _absUrl(url || 'https://lite.duckduckgo.com/lite/');
+            print('browse ' + target, 'st-dim');
+            try {
+                var page = await scrapePageContent(target, 'browse');
+                if (!page || !page.ok) {
+                    print('[!] could not fetch ' + target, 'st-err');
+                    print('    blocked by CORS, offline, or a JS-only page - try the Browser panel instead', 'st-dim');
+                    return;
+                }
+                _browse.stack.push(target);
+                _browse.links = (page.links || []).slice(0, 40);
+                print('', 'st-dim');
+                if (page.title) print(page.title, 'st-ok');
+                print(target, 'st-dim');
+                print('------------------------------------------------------------', 'st-dim');
+                print(String(page.text || '').slice(0, 4000));
+                if (_browse.links.length) {
+                    print('');
+                    print('links:', 'st-ok');
+                    _browse.links.forEach(function (l, i) {
+                        var line = String(i + 1) + '. ' + (l.text || l.title || l.url) + ' - ' + (l.url || '');
+                        print(line.slice(0, 160), 'st-dim');
+                    });
+                    print('');
+                    print('open <number> to follow, back to go back, browse <url> for another page', 'st-dim');
+                }
+            } catch (e) {
+                print('[!] ' + (e && e.message || e), 'st-err');
+            }
+        }
+
+        async function openLink(n) {
+            var i = parseInt(n, 10) - 1;
+            var l = _browse.links[i];
+            if (!l || !l.url) { print('no link ' + n + ' - run browse <url> first', 'st-err'); return; }
+            await browse(l.url);
+        }
+
+        async function back() {
+            if (_browse.stack.length < 2) { print('nothing to go back to', 'st-dim'); return; }
+            _browse.stack.pop();
+            var prev = _browse.stack.pop();
+            await browse(prev);
+        }
+
+        return { open: open, close: close, run: run, browse: browse };
     })();
     window.sahuOpenTerm = function (mode) { window.sahuTerm.open(mode === 'dash' || mode === 'busybox' ? mode : 'terminal'); };
 })();

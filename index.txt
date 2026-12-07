@@ -11032,12 +11032,20 @@ function removeFile() {
  * @param {KeyboardEvent} event - Keydown event
  */
 function handleKeyDown(event) {
-    // v47: Enter writes a new line (the user asked for this) - sending is the
-    // send button, or Ctrl/Cmd+Enter for desktop muscle memory
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-        event.preventDefault();
-        sendMessage();
-        return;
+    if (event.key === 'Enter') {
+        // v54: SEARCH mode is a search bar - Enter sends the query.
+        // Chat mode keeps Enter as a new line (Ctrl/Cmd+Enter sends there).
+        var _inSearch = document.body.classList.contains('mode-search-ui');
+        if (_inSearch && !event.shiftKey) {
+            event.preventDefault();
+            sendMessage();
+            return;
+        }
+        if (event.ctrlKey || event.metaKey) {
+            event.preventDefault();
+            sendMessage();
+            return;
+        }
     }
     if (event.key === 'Escape') {
         state.isProcessing = false; sahuTimerStop();

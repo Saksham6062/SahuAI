@@ -7630,6 +7630,13 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                 </button>
             </div>
             <div class="modal-body">
+                <!-- v48: Local | Cloud - local pulls model files from the device -->
+                <div id="sahuModelSeg" style="display:flex;gap:0;margin:0 0 0.7rem;background:var(--bg-tertiary);border-radius:999px;padding:3px;">
+                    <button type="button" class="sahu-seg-btn" data-seg="local" onclick="sahuModelTab('local')"
+                        style="flex:1;border:0;background:transparent;border-radius:999px;padding:0.5rem;font:inherit;font-weight:650;color:var(--text-secondary);cursor:pointer;">Local</button>
+                    <button type="button" class="sahu-seg-btn active" data-seg="cloud" onclick="sahuModelTab('cloud')"
+                        style="flex:1;border:0;background:var(--bg-secondary);border-radius:999px;padding:0.5rem;font:inherit;font-weight:650;color:var(--text-primary);cursor:pointer;">Cloud</button>
+                </div>
                 <p class="model-selector-hint">Pick the models you want to use. Use "⇣ Fetch models" to load the live model list from any provider, then select what you need.</p>
                 <div id="modelSelectorContent" class="model-selector-content">
                     <!-- Dynamically populated -->
@@ -10468,11 +10475,81 @@ function saveModelSelection() {
 /**
  * Render model selector content
  */
+// v48: Local tab - models pulled from files on the device (GGUF / ONNX /
+// safetensors / bin). Listed and remembered; running them in the page needs a
+// local engine, which this build does not ship.
+window._sahuModelTab = 'cloud';
+window.sahuLocalModels = function () {
+    try { return JSON.parse(localStorage.getItem('sahu_local_models') || '[]'); } catch (e) { return []; }
+};
+window.sahuModelTab = function (tab) {
+    window._sahuModelTab = tab;
+    document.querySelectorAll('#sahuModelSeg .sahu-seg-btn').forEach(function (b) {
+        var on = b.getAttribute('data-seg') === tab;
+        b.classList.toggle('active', on);
+        b.style.background = on ? 'var(--bg-secondary)' : 'transparent';
+        b.style.color = on ? 'var(--text-primary)' : 'var(--text-secondary)';
+    });
+    renderModelSelector();
+};
+window.sahuBrowseLocalModels = function () {
+    var inp = document.getElementById('sahuLocalModelInput');
+    if (!inp) {
+        inp = document.createElement('input');
+        inp.type = 'file'; inp.id = 'sahuLocalModelInput'; inp.multiple = true;
+        inp.accept = '.gguf,.onnx,.safetensors,.bin,.pt,.pth,.tflite';
+        inp.style.display = 'none';
+        inp.onchange = function (ev) {
+            var list = window.sahuLocalModels();
+            Array.prototype.forEach.call(ev.target.files || [], function (f) {
+                if (list.some(function (x) { return x.name === f.name && x.size === f.size; })) return;
+                list.push({ name: f.name, size: f.size });
+            });
+            try { localStorage.setItem('sahu_local_models', JSON.stringify(list.slice(0, 50))); } catch (e) {}
+            ev.target.value = '';
+            renderModelSelector();
+        };
+        document.body.appendChild(inp);
+    }
+    inp.click();
+};
+window.sahuRemoveLocalModel = function (name) {
+    var list = window.sahuLocalModels().filter(function (x) { return x.name !== name; });
+    try { localStorage.setItem('sahu_local_models', JSON.stringify(list)); } catch (e) {}
+    renderModelSelector();
+};
+function _sahuRenderLocal() {
+    var list = window.sahuLocalModels();
+    var rows = list.length
+        ? list.map(function (m) {
+            return '<div style="display:flex;align-items:center;gap:0.5rem;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:12px;margin-bottom:0.4rem;">' +
+                '<i class="fas fa-microchip"></i>' +
+                '<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(m.name) + '</span>' +
+                '<span style="opacity:.6;font-size:.75rem;">' + formatBytes(m.size || 0) + '</span>' +
+                '<button type="button" onclick="sahuRemoveLocalModel(\'' + String(m.name).replace(/'/g, '') + '\')" style="border:0;background:transparent;color:var(--text-secondary);cursor:pointer;">\u2715</button>' +
+                '</div>';
+        }).join('')
+        : '<div style="text-align:center;padding:1.6rem 0.5rem;color:var(--text-secondary);">' +
+          '<div style="font-size:2rem;margin-bottom:0.4rem;">\ud83d\udce6</div>' +
+          '<div style="font-weight:650;color:var(--text-primary);margin-bottom:0.25rem;">No local models yet</div>' +
+          '<div style="font-size:.82rem;">Pick a model file from this device to list it here</div></div>';
+    return '<div style="padding:0.2rem 0;">' + rows +
+        '<button type="button" onclick="sahuBrowseLocalModels()" style="width:100%;margin-top:0.6rem;padding:0.7rem;border-radius:999px;border:1px solid var(--border);background:var(--bg-secondary);font:inherit;font-weight:650;cursor:pointer;">' +
+        'Browse models</button>' +
+        '<div style="font-size:.72rem;color:var(--text-muted);margin-top:0.5rem;line-height:1.4;">Files stay on this device. Running them needs a local engine, which this build does not include - cloud models keep working as usual.</div>' +
+        '</div>';
+}
+
 function renderModelSelector() {
     const container = document.getElementById('modelSelectorContent');
     const countEl = document.getElementById('modalSelectedCount');
     
     if (!container) return;
+    if (window._sahuModelTab === 'local') {
+        container.innerHTML = _sahuRenderLocal();
+        if (countEl) countEl.textContent = state.selectedModels.length;
+        return;
+    }
     
     let html = '';
     
@@ -10860,9 +10937,12 @@ function removeFile() {
  * @param {KeyboardEvent} event - Keydown event
  */
 function handleKeyDown(event) {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    // v47: Enter writes a new line (the user asked for this) - sending is the
+    // send button, or Ctrl/Cmd+Enter for desktop muscle memory
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
         event.preventDefault();
         sendMessage();
+        return;
     }
     if (event.key === 'Escape') {
         state.isProcessing = false; sahuTimerStop();
@@ -17286,6 +17366,18 @@ function extractRunnableCode(text) {
 }
 
 // v15: extract FILE blocks
+// v47: the model sometimes copies the DOC line ("File: filename.ext (txt, md,
+// ...)") instead of emitting a real block. That produced a run that always
+// failed. Such names are rejected here, and the caller tells the model why.
+function _sahuLooksPlaceholder(name) {
+    const n = String(name || '').trim().toLowerCase();
+    if (!n) return true;
+    if (n.indexOf('(') !== -1) return true;
+    if (/^(filename|file|example|sample|name|your-?file|my-?file)\./.test(n)) return true;
+    if (n.length < 3) return true;
+    return false;
+}
+
 function extractFileBlocks(text) {
     const out = [];
     const re = /FILE\s*\[\s*([a-z0-9]{1,8})\s*\]\s*:[ \t]*([^\n]*)\r?\n([\s\S]*?)(?:\r?\n\/FILE(?![a-z])|\r?\nFILE\s*\[|$)/gi;
@@ -17295,6 +17387,7 @@ function extractFileBlocks(text) {
         const name = (m[2] || '').trim().replace(/[*`]/g, '');
         const content = (m[3] || '').replace(/^\r?\n/, '').replace(/\s+$/, '');
         if (!content) continue;
+        if (_sahuLooksPlaceholder(name)) continue;   // v47
         out.push({ ext: ext, name: name, content: content });
         if (out.length >= 10) break;
     }
@@ -18455,6 +18548,12 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     if (r.error) fb += '\nERRORS:\n' + String(r.error).substring(0, 2000);
                     return fb;
                 });
+            }
+            // v47: a placeholder FILE line is not a file - say so once
+            if (skillsOn('make_files') && !v64Files.length && /(^|\n)\s*FILE\s*\[/i.test(text)) {
+                parts.push('[FILE] Nothing was created: the block used a placeholder name like "filename.ext". ' +
+                    'Emit a real block: FILE[ext]: actual-name.ext on one line, then the full content, then /FILE. ' +
+                    'Use a real name and real content, or skip file creation entirely.');
             }
             // v15: FILE CREATION tasks
             const fileTasks = [];

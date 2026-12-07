@@ -2451,7 +2451,14 @@
             display: flex;
             flex-direction: column;
             gap: 0.75rem;
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            min-height: 0;
+            flex: 1 1 auto;
         }
+        /* v55: the sheet body is the scroller - it needs a bounded height */
+        .modal-container .modal-body { min-height: 0; }
+        #modelSelectorModal .modal-container { max-height: 88vh; display: flex; flex-direction: column; }
 
         .model-selector-count { font-size: 0.72rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
@@ -7943,7 +7950,7 @@ const state = {
     customProviders: [],
     
     // Mode State
-    mode: 'standard', // standard, task, research, search, artifacts, appdev
+    mode: 'fast', // v55: chat opens on Fast Search; research keeps the wide engine set
     taskType: 'vibe', // vibe, agentic, file_creation
     examMode: false,
     activeModeTag: null, // null, 'task', 'artifacts', 'appdev' - for input bar tag
@@ -9101,6 +9108,8 @@ function updateMode(mode) {
         state.activeModeTag = null;
     }
     
+    // v55: chat opens on Fast Search by default (the grounded 1-2 turn answer);
+    // the wider engine set belongs to Research
     if (mode === 'search') {
         document.body.classList.add('mode-search-ui');
         sahuSyncSearchHeader();
@@ -10649,6 +10658,30 @@ function _sahuRenderLocal() {
         '<div style="font-size:.72rem;color:var(--text-muted);margin-top:0.6rem;text-align:center;line-height:1.4;">Files stay on this device. MLX is an Apple-Silicon/CUDA format and cannot execute inside a browser tab - GGUF is the format browsers can run.</div>';
 }
 
+// v55: a model id is not a name - nvidia/nemotron-3-ultra-550b-a55b shows as
+// "Nemotron 3 Ultra 550B" wherever the app prints a model
+function _sahuModelLabel(key) {
+    try {
+        const k = String(key == null ? '' : key);
+        if (k && !/[\/_-]/.test(k)) return k;           // already a readable name
+        for (const pk of Object.keys(PROVIDERS || {})) {
+            const models = (PROVIDERS[pk] && PROVIDERS[pk].models) || {};
+            for (const name of Object.keys(models)) {
+                if (models[name] === k) return name;    // curated mapping wins
+            }
+        }
+        let t = k.split('/').pop() || k;
+        t = t.replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim();
+        t = t.replace(/\b([a-z])/g, m => m.toUpperCase());
+        // keep known acronyms upper-case: glm, gpt, vl, llm, ai, tts...
+        t = t.replace(/\b(Glm|Gpt|Llama|Vl|Llm|Ai|Tts|Stt|Api|Moe|It|B)\b/g, m => m.toUpperCase().replace('MOE', 'MoE'));
+        // 15b -> 15B, 4b-it -> 4B IT
+        t = t.replace(/\b(\d+(?:\.\d+)?)b\b/gi, (m, n) => n + 'B');
+        return t || k;
+    } catch (e) { return String(key == null ? '' : key); }
+}
+window._sahuModelLabel = _sahuModelLabel;
+
 function renderModelSelector() {
     const container = document.getElementById('modelSelectorContent');
 
@@ -10665,7 +10698,7 @@ function renderModelSelector() {
     const _v66Card = (providerKey, modelKey, modelId) => {
         const on = _cur && _cur.provider === providerKey && _cur.modelKey === modelKey;
         return `<div class="mrow" onclick="pickCloudModel('${providerKey}', '${_v66q(modelKey)}', '${_v66q(modelId)}')">
-            <span class="mrow-name">${escapeHtml(String(modelKey))}</span>
+            <span class="mrow-name">${escapeHtml(_sahuModelLabel(modelKey))}</span>
             ${on ? '<i class="fas fa-check mrow-check"></i>' : ''}
         </div>`;
     };
@@ -11367,9 +11400,10 @@ function updateUI() {
     // Update model select button label
     const modelSelectLabel = document.getElementById('modelSelectLabel');
     if (modelSelectLabel) {
-        // v50: chip shows the active model id (single pick), like the reference
+        // v55: readable name in the chip, raw id in the tooltip
         const cur = state.selectedModels && state.selectedModels.length ? state.selectedModels[0] : null;
-        modelSelectLabel.textContent = cur ? String(cur.modelId || cur.modelKey || 'Model') : 'Model';
+        const _raw = cur ? String(cur.modelKey || cur.modelId || 'Model') : '';
+        modelSelectLabel.textContent = cur ? _sahuModelLabel(_raw) : 'Model';
         modelSelectLabel.title = cur ? String(cur.modelId || cur.modelKey || '') : 'Select Model';
     }
 }

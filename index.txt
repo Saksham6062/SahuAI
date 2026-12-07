@@ -3,7 +3,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#4f46e5">
-    <meta name="description" content="Manthan Agent v15 - Official Saksham Intelligence AI Models Chat - 57+ models, 18+ providers, 65 always-on skills: No-Backend Skill Pack (weather, convert, stocks, places, image gen/search, transparent PNGs, GIFs, charts, diagrams, infographics, file reader, PDF editing, translate, TTS, memory, reminders, heartbeat), SQL Sandbox (real SQLite), PPTD deck studio, Paged.js print-grade PDF, live voice input, vision input (image analysis), transparent image generation, MiniMax-style Plan Mode, 3-tier Deep Research, MCP tools, agent swarm, MP Board examiner, consensus-powered AI, live app previews">
+    <meta name="description" content="Manthan Agent v15 - Official Saksham Intelligence AI Models Chat - 57+ models, 18+ providers, 66 always-on skills: No-Backend Skill Pack (weather, convert, stocks, places, image gen/search, transparent PNGs, GIFs, charts, diagrams, infographics, file reader, PDF editing, translate, TTS, memory, reminders, heartbeat), SQL Sandbox (real SQLite), PPTD deck studio, Paged.js print-grade PDF, live voice input, vision input (image analysis), transparent image generation, MiniMax-style Plan Mode, 3-tier Deep Research, MCP tools, agent swarm, MP Board examiner, consensus-powered AI, live app previews">
     <meta name="author" content="Saksham Intelligence">
     <title>Manthan Agent v15 - Official Saksham Intelligence AI Models Chat</title>
     <!-- v17: lets Firefox/Chrome offer "Add Manthan Search" when the page opens -->
@@ -1617,7 +1617,14 @@
             font-size: 0.85rem;
         }
 
-        #modelSelectBtn #modelSelectLabel { font-size: 0.85rem; }
+        /* v50: the chip shows the active model id like the reference top bar
+           (icon + name + chevron), so it needs ellipsis on long ids */
+        #modelSelectBtn { max-width: 72vw; }
+        #modelSelectBtn #modelSelectLabel {
+            font-size: 0.85rem; display: inline-block; vertical-align: middle;
+            max-width: 58vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        #modelSelectBtn .ms-chip-chev { font-size: .62rem; opacity: .55; margin-left: 0.3rem; }
 
         /* v15: bigger plus icon on the tools button */
         #toolsBtn i { font-size: 1.15rem; }
@@ -3287,33 +3294,67 @@
             font-size: var(--ai-font-size, 1.3125rem) !important; line-height: 1.7; }
         .ai-eagle { width: 1.25rem; height: 1rem; flex: 0 0 auto; object-fit: contain; }
 
-        /* v49: model sheet, reference look - segmented control, provider cards
-           with a chevron, plain model rows, Add provider at the bottom */
-        #sahuModelSeg { background: var(--bg-tertiary) !important; }
-        #sahuModelSeg .sahu-seg-btn { transition: background .15s ease, color .15s ease; }
-        #sahuModelSeg .sahu-seg-btn.active { box-shadow: 0 1px 2px rgba(0,0,0,.10); }
-        .mprov { border: 1px solid var(--border); border-radius: 16px; margin-bottom: 0.6rem; overflow: hidden; background: var(--bg-secondary); }
-        .mprov-h { display: flex; align-items: center; gap: 0.65rem; padding: 0.9rem 1rem; cursor: pointer; }
-        .mprov-icon { width: 1.6rem; display: inline-flex; justify-content: center; font-size: 1.05rem; }
-        .mprov-name { font-weight: 650; font-size: 0.98rem; }
-        .mprov-chev { margin-left: auto; opacity: .55; transition: transform .18s ease; }
+        /* v50: model sheet - iOS ChatGPT look. Bottom sheet with a grab handle,
+           "Model" + close, Local|Cloud segmented control, gray provider cards
+           that expand into plain model rows; tapping a model picks it and
+           closes the sheet. */
+        #modelSelectorModal { padding: 0; align-items: flex-end; justify-content: center; }
+        #modelSelectorModal .modal-container.msheet {
+            border: 0; border-radius: 26px 26px 0 0; max-width: 40rem; width: 100%;
+            max-height: 88dvh; margin: 0 auto;
+            animation: msheetIn .26s cubic-bezier(.2,.8,.2,1);
+        }
+        @keyframes msheetIn { from { transform: translateY(48px); opacity: .35; } to { transform: none; opacity: 1; } }
+        .msheet-grab { width: 2.4rem; height: 5px; border-radius: 999px; background: var(--border); margin: 0.6rem auto 0; flex-shrink: 0; }
+        .msheet-head { display: flex; align-items: center; justify-content: space-between; padding: 0.55rem 1.1rem 0.4rem; flex-shrink: 0; }
+        .msheet-title { font-size: 1.35rem; font-weight: 700; color: var(--text-primary); }
+        .msheet-close { border: 0; background: transparent; color: var(--text-secondary); font-size: 1.1rem; cursor: pointer; padding: 0.3rem 0.35rem; }
+        #sahuModelSeg { display: flex; gap: 0; margin: 0.15rem 1rem 0.7rem; background: rgba(120,120,128,0.12); border-radius: 14px; padding: 3px; flex-shrink: 0; }
+        #sahuModelSeg .sahu-seg-btn { flex: 1; border: 0; background: transparent; border-radius: 11px; padding: 0.55rem 0; font: inherit; font-size: 0.95rem; font-weight: 600; color: var(--text-primary); cursor: pointer; transition: background .15s ease; }
+        #sahuModelSeg .sahu-seg-btn.active { background: rgba(120,120,128,0.26); }
+        .msheet-body { padding: 0 1rem 1.1rem; gap: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .mtype { font-size: .66rem; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(120,120,128,0.14); color: var(--text-secondary); white-space: nowrap; }
+        .mprov { border-radius: 16px; margin-bottom: 0.55rem; overflow: hidden; background: rgba(120,120,128,0.10); }
+        .mprov-h { display: flex; align-items: center; gap: 0.7rem; padding: 0.9rem 1rem; cursor: pointer; }
+        .mprov-icon { width: 1.7rem; display: inline-flex; justify-content: center; align-items: center; font-size: 1.15rem; }
+        .mprov-icon img.hawk-img { width: 1.4rem; height: 1.4rem; object-fit: contain; border-radius: 4px; }
+        .mprov-name { font-weight: 650; font-size: 1rem; }
+        .mprov-chev { margin-left: auto; opacity: .5; font-size: .85rem; transition: transform .18s ease; }
         .mprov.open .mprov-chev { transform: rotate(180deg); }
         .mprov-body { display: none; }
         .mprov.open .mprov-body { display: block; }
-        .mrow { display: flex; align-items: center; gap: 0.6rem; padding: 0.8rem 1rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
-        .mrow input { margin: 0; }
+        .mprov-none { padding: 0.7rem 1rem 0.2rem; color: var(--text-secondary); font-size: .85rem; border-top: 1px solid rgba(120,120,128,0.14); }
+        .mrow { display: flex; align-items: center; gap: 0.6rem; padding: 0.78rem 1rem; border-top: 1px solid rgba(120,120,128,0.14); font-size: 0.92rem; color: var(--text-primary); cursor: pointer; }
+        .mrow:active { background: rgba(120,120,128,0.10); }
         .mrow-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .mprov-actions { display: flex; gap: 0.75rem; padding: 0.6rem 1rem 0.9rem; border-top: 1px solid var(--border); }
+        .mrow-check { color: var(--accent); font-size: .9rem; }
+        .mprov-actions { display: flex; gap: 0.75rem; padding: 0.55rem 1rem 0.8rem; border-top: 1px solid rgba(120,120,128,0.14); }
         .mprov-actions button { border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
-        .msheet-add { width: 100%; margin-top: 0.4rem; padding: 0.85rem; border-radius: 999px; border: 1px solid var(--border);
-            background: var(--bg-secondary); font: inherit; font-weight: 650; cursor: pointer; }
+        .msheet-add, .mlocal-browse { width: 100%; margin-top: 0.4rem; padding: 0.9rem; border-radius: 16px; border: 0;
+            background: rgba(120,120,128,0.12); font: inherit; font-weight: 650; color: var(--text-primary); cursor: pointer; }
+        .msheet-add:active, .mlocal-browse:active { opacity: .75; }
         .mlocal-empty { text-align: center; padding: 2.2rem 1rem 1.4rem; }
-        .mlocal-box { width: 3.6rem; height: 3.6rem; margin: 0 auto 1rem; border-radius: 14px; background: var(--bg-tertiary);
+        .mlocal-box { width: 3.6rem; height: 3.6rem; margin: 0 auto 1rem; border-radius: 14px; background: rgba(120,120,128,0.12);
             display: flex; align-items: center; justify-content: center; font-size: 1.5rem; color: var(--text-secondary); }
         .mlocal-title { font-weight: 700; font-size: 1.05rem; margin-bottom: 0.3rem; }
         .mlocal-sub { color: var(--text-secondary); font-size: 0.88rem; }
-        .mlocal-browse { width: 100%; padding: 0.9rem; border-radius: 999px; border: 1px solid var(--border);
-            background: var(--bg-secondary); font: inherit; font-weight: 650; cursor: pointer; }
+
+        /* v51: unified terminal overlay (Linux Function menu) */
+        .sahu-term { position: fixed; inset: 0; z-index: 300; background: #0b0f14; display: flex; flex-direction: column; animation: fadeIn .18s ease-out; }
+        .sahu-term-h { display: flex; align-items: center; gap: .6rem; padding: .7rem 1rem; background: rgba(255,255,255,.04); border-bottom: 1px solid rgba(255,255,255,.08); color: #e6edf3; flex-shrink: 0; }
+        .sahu-term-dot { width: .65rem; height: .65rem; border-radius: 999px; background: #2ea043; box-shadow: 0 0 6px rgba(46,160,67,.5); flex-shrink: 0; }
+        .sahu-term-title { font-weight: 650; font-size: .95rem; }
+        .sahu-term-lang { margin-left: auto; font-size: .7rem; padding: 2px 9px; border-radius: 999px; background: rgba(255,255,255,.10); color: #9fb0c0; }
+        .sahu-term-x { border: 0; background: transparent; color: #e6edf3; font-size: 1rem; cursor: pointer; padding: .25rem .35rem; }
+        .sahu-term-out { flex: 1; overflow-y: auto; padding: .8rem 1rem; font: 12.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #d5dde5; }
+        .st-line { white-space: pre-wrap; word-break: break-word; }
+        .st-dim { color: #8b98a5; }
+        .st-cmd { color: #7ee787; }
+        .st-err { color: #ff7b72; }
+        .sahu-term-in { display: flex; align-items: center; gap: .55rem; padding: .65rem 1rem; border-top: 1px solid rgba(255,255,255,.08); flex-shrink: 0; }
+        .sahu-term-ps { font: 12.5px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #7ee787; flex-shrink: 0; min-width: 2.2rem; }
+        .sahu-term-input { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: .55rem .7rem; color: #e6edf3; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; outline: none; }
+        .sahu-term-input:focus { border-color: #2ea043; }
 
         /* v44: one-tap "open in a new tab" - the only path that works when the
            browser refuses extension navigation (Orion on iOS, for example) */
@@ -6252,12 +6293,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <i class="fas fa-bolt text-yellow-500"></i>
                                 <span>Fast Search</span>
                             </button>
-                            <!-- v41: the sandbox self-test entry became the Browser:
-                                 it opens the app in a visual browser -->
-                            <button onclick="toggleToolsMenu(); setTimeout(function(){ sahuOpenBrowser(); }, 150);" class="tools-action-item">
-                                <i class="fas fa-window-maximize text-sky-500"></i>
-                                <span>Browser</span>
-                            </button>
+                            <!-- v51: Browser moved into Linux Function (terminal popover) -->
                             <!-- v15: "Artifacts" renamed to "Task" mode (same engine underneath) -->
                             <button onclick="setTaskMode('artifacts'); toggleToolsMenu();" class="tools-action-item">
                                 <i class="fas fa-list-check text-cyan-500"></i>
@@ -6280,6 +6316,12 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <i class="fas fa-pen-fancy text-pink-500"></i>
                                 <span>Choose style</span>
                                 <span class="tools-nav-right" id="toolsNavStyleLabel">Normal <i class="fas fa-chevron-right" style="font-size:0.5rem"></i></span>
+                            </button>
+                            <!-- v51: Linux Function - the terminals (any runtime, dash, busybox) + Browser -->
+                            <button class="tools-nav-item" onclick="toggleToolsMenu(); toggleLinuxFnPopover();">
+                                <i class="fas fa-terminal text-emerald-500"></i>
+                                <span>Linux Function</span>
+                                <span class="tools-nav-right"><i class="fas fa-chevron-right" style="font-size:0.5rem"></i></span>
                             </button>
                             <!-- v15: Connectors entry REMOVED per user request -->
                         </div>
@@ -6392,6 +6434,44 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                         </div>
                     </div>
                     
+                    <!-- v51: Linux Function popover - same pattern as Choose style -->
+                    <div id="linuxFnPopover" class="style-popover">
+                        <div class="style-popover-header">
+                            <span class="style-popover-title">Linux Function</span>
+                            <button onclick="toggleLinuxFnPopover()" class="tools-header-close" title="Close">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                        <div class="style-option-item" onclick="selectLinuxFn('terminal')">
+                            <div class="style-option-info">
+                                <div class="style-option-name">Terminal</div>
+                                <div class="style-option-desc">One terminal for everything: Python, JS, SQL, Postgres, DuckDB, Lua, MicroPython, shell and the Linux VM - routed automatically. Prefix a line (python / js / sql / pg / duckdb / lua / mpy / linux) or just type shell commands.</div>
+                            </div>
+                            <div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div>
+                        </div>
+                        <div class="style-option-item" onclick="selectLinuxFn('dash')">
+                            <div class="style-option-info">
+                                <div class="style-option-name">Dash Terminal</div>
+                                <div class="style-option-desc">dash - the POSIX shell (Debian ash). Pipes, redirection, variables and every BusyBox-style applet.</div>
+                            </div>
+                            <div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div>
+                        </div>
+                        <div class="style-option-item" onclick="selectLinuxFn('busybox')">
+                            <div class="style-option-info">
+                                <div class="style-option-name">Busybox Terminal</div>
+                                <div class="style-option-desc">BusyBox - every command runs through the busybox applets (ls, cat, cp, mv, rm, grep, sed, wc, seq, test, uname ...). Type `busybox` to list them.</div>
+                            </div>
+                            <div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div>
+                        </div>
+                        <div class="style-option-item" onclick="selectLinuxFn('browser')">
+                            <div class="style-option-info">
+                                <div class="style-option-name">Browser</div>
+                                <div class="style-option-desc">Open the visual in-app browser (moved here from Add to Chat).</div>
+                            </div>
+                            <div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div>
+                        </div>
+                    </div>
+
                     <!-- v15: Connectors popover REMOVED per user request -->
                     
                     <!-- Active Mode Pills removed (v15): active mode now shows as an @mention chip in the chatbar -->
@@ -6414,6 +6494,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <!-- Model Select Button (v15: icon removed, larger label) -->
                                 <button onclick="openModelSelector()" id="modelSelectBtn" class="chatbar-btn" title="Select Model">
                                     <span id="modelSelectLabel" style="font-size:0.85rem;font-weight:600;">Model</span>
+                                    <i class="fas fa-chevron-down ms-chip-chev"></i>
                                 </button>
                                 <!-- v15: the active-mode chip moved here - it now shows
                                      BESIDE THE MODEL BUTTON (same place as the research
@@ -7542,11 +7623,11 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                             </div>
                         </div>
                         <p class="about-text">Manthan is a complete AI chat app that runs entirely in your browser as one HTML file. There is no backend of its own: every answer comes from a model provider you choose, called straight from the page with your own API key.</p>
-                        <p class="about-text">It brings together 57+ models across 18+ providers in one place, so you can compare answers from several models side by side and let the app synthesise them into a single reply. 65 always-on skills give the models real abilities &mdash; web search and scraping, code execution, file creation, live preview, charts, image generation, translation, memory and reminders.</p>
+                        <p class="about-text">It brings together 57+ models across 18+ providers in one place, so you can compare answers from several models side by side and let the app synthesise them into a single reply. 66 always-on skills give the models real abilities &mdash; web search and scraping, code execution, file creation, live preview, charts, image generation, translation, memory and reminders.</p>
                         <p class="about-text">Everything personal stays on the device. Chats, settings, keys and memory live in your browser's local storage, never on a server; clearing site data erases them. Keys are only ever sent to the provider they belong to.</p>
                         <div class="about-list">
                             <div class="about-list-row"><i class="fas fa-cubes"></i><span>57+ models, 18+ providers</span></div>
-                            <div class="about-list-row"><i class="fas fa-bolt"></i><span>65 always-on skills</span></div>
+                            <div class="about-list-row"><i class="fas fa-bolt"></i><span>66 always-on skills</span></div>
                             <div class="about-list-row"><i class="fas fa-shield-halved"></i><span>Runs client-side, data stays local</span></div>
                             <div class="about-list-row"><i class="fas fa-plug"></i><span>MCP tools: date, calculator, agent swarm</span></div>
                             <div class="about-list-row"><i class="fas fa-mobile-screen"></i><span>Installable on Android</span></div>
@@ -7645,41 +7726,23 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
         </div>
     </div>
     
-    <!-- Model Selector Modal -->
+    <!-- Model Selector Modal - v50: iOS-style bottom sheet, Local | Cloud -->
     <div id="modelSelectorModal" class="modal-overlay">
-        <div class="modal-container xlarge">
-            <div class="modal-header">
-                <h2 class="modal-title">
-                    <i class="fas fa-cubes"></i>
-                    <span>Model</span>
-                </h2>
-                <button onclick="closeModelSelector()" class="modal-close-btn">
+        <div class="modal-container xlarge msheet">
+            <div class="msheet-grab"></div>
+            <div class="msheet-head">
+                <span class="msheet-title">Model</span>
+                <button onclick="closeModelSelector()" class="msheet-close" title="Close">
                     <i class="fas fa-times"></i>
                 </button>
             </div>
-            <div class="modal-body">
-                <!-- v48: Local | Cloud - local pulls model files from the device -->
-                <div id="sahuModelSeg" style="display:flex;gap:0;margin:0 0 0.7rem;background:var(--bg-tertiary);border-radius:999px;padding:3px;">
-                    <button type="button" class="sahu-seg-btn" data-seg="local" onclick="sahuModelTab('local')"
-                        style="flex:1;border:0;background:transparent;border-radius:999px;padding:0.5rem;font:inherit;font-weight:650;color:var(--text-secondary);cursor:pointer;">Local</button>
-                    <button type="button" class="sahu-seg-btn active" data-seg="cloud" onclick="sahuModelTab('cloud')"
-                        style="flex:1;border:0;background:var(--bg-secondary);border-radius:999px;padding:0.5rem;font:inherit;font-weight:650;color:var(--text-primary);cursor:pointer;">Cloud</button>
-                </div>
-                <div id="modelSelectorContent" class="model-selector-content">
-                    <!-- Dynamically populated -->
-                </div>
+            <!-- v50: Local | Cloud - local pulls model files from the device -->
+            <div id="sahuModelSeg">
+                <button type="button" class="sahu-seg-btn" data-seg="local" onclick="sahuModelTab('local')">Local</button>
+                <button type="button" class="sahu-seg-btn active" data-seg="cloud" onclick="sahuModelTab('cloud')">Cloud</button>
             </div>
-            <div class="modal-footer">
-                <div class="model-selector-footer">
-                    <span class="model-selector-count"><span id="modalSelectedCount">0</span> selected</span>
-                    <div style="display: flex; gap: 0.75rem;">
-                        <button onclick="closeModelSelector()" class="btn btn-secondary">Cancel</button>
-                        <button onclick="saveModelSelection()" class="btn btn-primary">
-                            <i class="fas fa-check"></i>
-                            <span>Apply</span>
-                        </button>
-                    </div>
-                </div>
+            <div id="modelSelectorContent" class="model-selector-content msheet-body">
+                <!-- Dynamically populated -->
             </div>
         </div>
     </div>
@@ -7974,7 +8037,7 @@ const state = {
     },
     
     // v15: Agent skills - abilities the loop can use, toggled in Settings > Skills
-    enabledSkills: ['web_search', 'web_scrape', 'web_fetch', 'web_browse', 'run_code', 'make_files', 'live_preview', 'mcp_date', 'mcp_calc', 'agent_swarm', 'chart_studio', 'speak', 'convert', 'weather', 'image_gen', 'gif_maker', 'image_search', 'places', 'stock_snapshot', 'file_reader', 'pdf_edit', 'translate', 'humanizer', 'audit', 'cite_style', 'memory', 'reminders', 'summarize', 'tdd_mentor', 'design_polish', 'self_improvement', 'heartbeat'],
+    enabledSkills: ['web_search', 'web_scrape', 'web_fetch', 'web_browse', 'run_code', 'make_files', 'live_preview', 'mcp_date', 'mcp_calc', 'agent_swarm', 'chart_studio', 'speak', 'convert', 'weather', 'image_gen', 'gif_maker', 'image_search', 'places', 'stock_snapshot', 'file_reader', 'pdf_edit', 'translate', 'humanizer', 'audit', 'cite_style', 'memory', 'reminders', 'summarize', 'tdd_mentor', 'design_polish', 'self_improvement', 'heartbeat', 'linux', 'browser_use'],
     
     // Response Style + Persona (v15: persona lives inside Choose style)
     responseStyle: 'normal',
@@ -8740,7 +8803,7 @@ function loadState() {
         // v15: skills must ALWAYS default to all-on. Older saved states lack
         // the key entirely, which silently disabled every agentic skill.
         if (!Array.isArray(state.enabledSkills) || state.enabledSkills.length === 0) {
-            state.enabledSkills = ['web_search', 'web_scrape', 'web_fetch', 'web_browse', 'run_code', 'make_files', 'live_preview', 'mcp_date', 'mcp_calc'];
+            state.enabledSkills = ['web_search', 'web_scrape', 'web_fetch', 'web_browse', 'run_code', 'make_files', 'live_preview', 'mcp_date', 'mcp_calc', 'linux', 'browser_use'];
         }
         // v15: one-time migration - the two new skills join any saved list
         if (!state._v64Skills) {
@@ -8790,6 +8853,16 @@ function loadState() {
             _v72set.add('agent_swarm');
             state.enabledSkills = (typeof SAHU_SKILLS !== 'undefined' ? SAHU_SKILLS.map(s => s.id) : []).filter(id => _v72set.has(id));
             state._v72Skills = true;
+        }
+
+        // v18.1: one-time migration - Linux Terminal and Browser Use join any
+        // saved list so existing users get them switched on.
+        if (!state._v181Skills) {
+            const _v181set = new Set(state.enabledSkills || []);
+            _v181set.add('linux');
+            _v181set.add('browser_use');
+            state.enabledSkills = (typeof SAHU_SKILLS !== 'undefined' ? SAHU_SKILLS.map(s => s.id) : ['web_search', 'web_scrape', 'web_fetch', 'web_browse', 'run_code', 'make_files', 'live_preview', 'mcp_date', 'mcp_calc', 'linux', 'browser_use']).filter(id => _v181set.has(id));
+            state._v181Skills = true;
         }
 
         // v15: one-time migration - TinyFish joins any MATERIALIZED engine
@@ -10512,10 +10585,7 @@ window.sahuLocalModels = function () {
 window.sahuModelTab = function (tab) {
     window._sahuModelTab = tab;
     document.querySelectorAll('#sahuModelSeg .sahu-seg-btn').forEach(function (b) {
-        var on = b.getAttribute('data-seg') === tab;
-        b.classList.toggle('active', on);
-        b.style.background = on ? 'var(--bg-secondary)' : 'transparent';
-        b.style.color = on ? 'var(--text-primary)' : 'var(--text-secondary)';
+        b.classList.toggle('active', b.getAttribute('data-seg') === tab);
     });
     renderModelSelector();
 };
@@ -10524,7 +10594,7 @@ window.sahuBrowseLocalModels = function () {
     if (!inp) {
         inp = document.createElement('input');
         inp.type = 'file'; inp.id = 'sahuLocalModelInput'; inp.multiple = true;
-        inp.accept = '.gguf,.onnx,.safetensors,.bin,.pt,.pth,.tflite';
+        inp.accept = '.gguf,.onnx,.safetensors,.bin,.pt,.pth,.tflite,.npz,.mlx';
         inp.style.display = 'none';
         inp.onchange = function (ev) {
             var list = window.sahuLocalModels();
@@ -10555,52 +10625,53 @@ function _sahuRenderLocal() {
             '</div>' +
             '<button type="button" class="mlocal-browse" onclick="sahuBrowseLocalModels()">Browse models</button>';
     }
+    var _mtype = function (n) {
+        var s = String(n || '').toLowerCase();
+        if (/(^|[._-])mlx|mlx-community|\.npz$/.test(s)) return 'MLX';
+        if (/\.gguf$/.test(s)) return 'GGUF';
+        if (/\.onnx$/.test(s)) return 'ONNX';
+        if (/\.(pt|pth)$/.test(s)) return 'PyTorch';
+        if (/\.tflite$/.test(s)) return 'TFLite';
+        if (/\.safetensors$/.test(s)) return 'Safetensors';
+        return 'Binary';
+    };
     var rows = list.map(function (m) {
         return '<div class="mrow" style="border:1px solid var(--border);border-radius:12px;margin-bottom:0.4rem;">' +
             '<i class="fas fa-microchip" style="opacity:.6"></i>' +
             '<span class="mrow-name">' + escapeHtml(m.name) + '</span>' +
+            '<span class="mtype">' + _mtype(m.name) + '</span>' +
             '<span style="opacity:.6;font-size:.75rem;">' + formatBytes(m.size || 0) + '</span>' +
             '<button type="button" onclick="sahuRemoveLocalModel(\'' + String(m.name).replace(/'/g, '') + '\')" style="border:0;background:transparent;color:var(--text-secondary);cursor:pointer;">\u2715</button>' +
             '</div>';
     }).join('');
     return '<div style="padding:0.2rem 0;">' + rows + '</div>' +
         '<button type="button" class="mlocal-browse" onclick="sahuBrowseLocalModels()">Browse models</button>' +
-        '<div style="font-size:.72rem;color:var(--text-muted);margin-top:0.6rem;text-align:center;line-height:1.4;">Files stay on this device</div>';
+        '<div style="font-size:.72rem;color:var(--text-muted);margin-top:0.6rem;text-align:center;line-height:1.4;">Files stay on this device. MLX is an Apple-Silicon/CUDA format and cannot execute inside a browser tab - GGUF is the format browsers can run.</div>';
 }
 
 function renderModelSelector() {
     const container = document.getElementById('modelSelectorContent');
-    const countEl = document.getElementById('modalSelectedCount');
-    
+
     if (!container) return;
     if (window._sahuModelTab === 'local') {
         container.innerHTML = _sahuRenderLocal();
-        if (countEl) countEl.textContent = state.selectedModels.length;
         return;
     }
-    
-    let html = '';
-    
+
     const _v66q = (s) => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
     const _v66Models = (pk, base) => Object.assign({}, base || {}, (state.dynamicModels && state.dynamicModels[pk]) || {});
+    // v50: ChatGPT-style single pick - the tapped row becomes THE active model
+    const _cur = state.selectedModels && state.selectedModels.length ? state.selectedModels[0] : null;
     const _v66Card = (providerKey, modelKey, modelId) => {
-        const selected = state.selectedModels.find(
-            m => m.provider === providerKey && m.modelKey === modelKey
-        );
-        return `<label class="mrow" style="cursor:pointer;">
-            <input type="checkbox" class="model-checkbox"
-                ${selected ? 'checked' : ''}
-                onchange="toggleModelSelection('${providerKey}', '${_v66q(modelKey)}', '${_v66q(modelId)}', this.checked)">
+        const on = _cur && _cur.provider === providerKey && _cur.modelKey === modelKey;
+        return `<div class="mrow" onclick="pickCloudModel('${providerKey}', '${_v66q(modelKey)}', '${_v66q(modelId)}')">
             <span class="mrow-name">${escapeHtml(String(modelKey))}</span>
-        </label>`;
+            ${on ? '<i class="fas fa-check mrow-check"></i>' : ''}
+        </div>`;
     };
     const _v66Section = (providerKey, provider, isCustom) => {
         const _models = _v66Models(providerKey, provider.models);
-        const _all = Object.entries(_models);
-        const _sel = _all.filter(([mk]) => state.selectedModels.some(m => m.provider === providerKey && m.modelKey === mk));
-        // nothing selected yet -> show the whole list, not an empty card
-        const _rest = _sel.length ? _all.filter(([mk]) => !_sel.some(x => x[0] === mk)) : [];
-        const _id = 'more-' + providerKey;
+        const _all = Object.entries(_models).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
         return `
         <div class="mprov" id="mprov-${providerKey}">
             <div class="mprov-h" onclick="this.parentNode.classList.toggle('open')">
@@ -10609,14 +10680,8 @@ function renderModelSelector() {
                 <i class="fas fa-chevron-down mprov-chev"></i>
             </div>
             <div class="mprov-body">
-                ${(_sel.length ? _sel : _all).map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('')}
-                ${_rest.length ? '<div id="' + _id + '" style="display:none">' + _rest.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('') + '</div>' : ''}
-                ${_all.length === 0 ? '<div class="mrow" style="opacity:.7">No models yet - use Fetch models</div>' : ''}
-                <div class="mprov-actions">
-                    <button type="button" onclick="fetchProviderModelsUI('${providerKey}', 'mfres-${providerKey}')">&#8675; Fetch models</button>
-                    <button type="button" onclick="toggleAllModels('${providerKey}')">Select all / none</button>
-                    ${_rest.length ? '<button type="button" onclick="(function(b){var d=document.getElementById(\'' + _id + '\');var o=d.style.display!==\'none\';d.style.display=o?\'none\':\'\';b.textContent=o?\'Show all (' + _rest.length + ')\':\'Hide unselected\';})(this)">Show all (' + _rest.length + ')</button>' : ''}
-                </div>
+                ${_all.map(([mk, mid]) => _v66Card(providerKey, mk, mid)).join('')}
+                ${_all.length === 0 ? `<div class="mprov-none">No models yet</div><div class="mprov-actions"><button type="button" onclick="fetchProviderModelsUI('${providerKey}', 'mfres-${providerKey}')">&#8675; Fetch models</button></div>` : ''}
                 <div id="mfres-${providerKey}" class="provider-fetch-result"></div>
             </div>
         </div>`;
@@ -10633,6 +10698,7 @@ function renderModelSelector() {
             return !!localStorage.getItem('sahu_' + key + '_key');
         } catch (e) { return false; }
     };
+    let html = '';
     Object.entries(PROVIDERS).forEach(([providerKey, provider]) => {
         if (!state.activeProviders.includes(providerKey)) return;
         if (!_configured(providerKey, provider)) return;
@@ -10647,8 +10713,20 @@ function renderModelSelector() {
         html += '<button type="button" class="msheet-add" onclick="closeModelSelector(); openSettings();">Add provider</button>';
     }
     container.innerHTML = html || '<div class="text-center py-8 text-[var(--text-secondary)]">No providers selected. Go to Settings → Active Providers to enable providers.</div>';
-    
-    if (countEl) countEl.textContent = state.selectedModels.length;
+}
+
+/**
+ * v50: ChatGPT-style pick - the tapped row becomes the single active model.
+ * Persists immediately (no Apply button), updates the chip and closes the sheet.
+ */
+function pickCloudModel(provider, modelKey, modelId) {
+    state.selectedModels = [{ provider: provider, modelKey: modelKey, modelId: modelId, stage: 'none', count: 1 }];
+    try { localStorage.setItem('sahu_selected_models', JSON.stringify(state.selectedModels)); } catch (e) {}
+    try { if (typeof autoDetectThinkingBudget === 'function') autoDetectThinkingBudget(modelId, provider); } catch (e) {}
+    try { if (typeof saveState === 'function') saveState(); } catch (e) {}
+    updateUI();
+    closeModelSelector();
+    showToast(String(modelId || modelKey) + ' selected');
 }
 
 // ============================================
@@ -11281,11 +11359,10 @@ function updateUI() {
     // Update model select button label
     const modelSelectLabel = document.getElementById('modelSelectLabel');
     if (modelSelectLabel) {
-        if (state.selectedModels.length > 0) {
-            modelSelectLabel.textContent = state.selectedModels.length + ' Model' + (state.selectedModels.length > 1 ? 's' : '');
-        } else {
-            modelSelectLabel.textContent = 'Model';
-        }
+        // v50: chip shows the active model id (single pick), like the reference
+        const cur = state.selectedModels && state.selectedModels.length ? state.selectedModels[0] : null;
+        modelSelectLabel.textContent = cur ? String(cur.modelId || cur.modelKey || 'Model') : 'Model';
+        modelSelectLabel.title = cur ? String(cur.modelId || cur.modelKey || '') : 'Select Model';
     }
 }
 
@@ -11868,8 +11945,11 @@ async function searchWeb(query, enginesOverride, engineLimits, forceEngines) {
                     });
                     if (_fcRes.ok) {
                         const _fcD = await _fcRes.json();
-                        const _rows = (_fcD && Array.isArray(_fcD.data)) ? _fcD.data
-                                   : (_fcD && Array.isArray(_fcD.results) ? _fcD.results : []);
+                        const _fcData = (_fcD && _fcD.data) || {};
+                        // v2 shape: data = { web: [...] }; legacy: array or results[]
+                        const _rows = Array.isArray(_fcData) ? _fcData
+                                    : (Array.isArray(_fcData.web) ? _fcData.web
+                                    : (Array.isArray(_fcD.results) ? _fcD.results : []));
                         return _rows.map(r => ({
                             title: String(r.title || r.url || 'Result').substring(0, 200),
                             link: r.url || '',
@@ -16729,18 +16809,22 @@ const SAHU_SKILLS = [
       desc: 'Live world information, bundled into one skill: current weather, nearby places, stock market snapshots, and unit conversion.',
       children: ['weather', 'places', 'stock_snapshot', 'convert'] },
 
-    { id: 'web_search', name: 'Web Search',   icon: 'fa-search',   color: 'blue',   desc: 'Searches the web with your enabled search engines and collects the results.' },
-    { id: 'web_scrape', name: 'Web Scraping', icon: 'fa-spider',   color: 'purple', desc: 'Opens any web page and extracts its full readable text for deep reading.' },
-    { id: 'web_fetch',  name: 'Web Fetching', icon: 'fa-download', color: 'green',  desc: 'Fetches the raw content of any URL (page text, markdown or JSON).' },
+    { id: 'webbrowser', name: 'Web Browser', icon: 'fa-globe', color: 'blue',
+      desc: 'The browser pack, bundled into one skill: multi-engine web search, full-text web scraping, raw web fetching, person-like web browsing and the in-page browser engine (with page screenshot).',
+      children: ['web_search', 'web_scrape', 'web_fetch', 'web_browse', 'browser_use'] },
+    { id: 'web_search', group: 'webbrowser', name: 'Web Search',   icon: 'fa-search',   color: 'blue',   desc: 'Searches the web with your enabled search engines and collects the results.' },
+    { id: 'web_scrape', group: 'webbrowser', name: 'Web Scraping', icon: 'fa-spider',   color: 'purple', desc: 'Opens any web page and extracts its full readable text for deep reading.' },
+    { id: 'web_fetch',  group: 'webbrowser', name: 'Web Fetching', icon: 'fa-download', color: 'green',  desc: 'Fetches the raw content of any URL (page text, markdown or JSON).' },
     { id: 'run_code', name: 'Code Interpreter', icon: 'fa-terminal', color: 'amber', desc: 'Gives the model a real sandboxed code interpreter: Python 3 (Pyodide), MicroPython, JavaScript with npm packages (esm.sh), Lua 5.4, Postgres (PGlite) and DuckDB analytics SQL. It can run code, see the output and iterate.' },
+    { id: 'linux', name: 'Linux Terminal', icon: 'fa-terminal', color: 'amber', desc: 'A real x86 Linux computer (v86) inside the page: BusyBox ash + dash 0.5.12 on a custom initramfs. Emit a runlinux fenced block with shell commands - the app runs them in the VM and returns the output; the user can open the full Linux terminal screen from the header. Also documents every in-page terminal: runpython (Python 3 / Pyodide), runjs, SQL Sandbox (SQLite), runpostgres (PGlite), runduckdb, runlua, runmicropython, runsh and webfetch.' },
     { id: 'make_files', name: 'File Creation', icon: 'fa-file-export', color: 'rose', desc: 'The model can create downloadable files: pdf, pptx, xlsx, docx, md, txt, csv and json - with fonts, tables and emojis.' },
     { id: 'live_preview', name: 'Live Preview', icon: 'fa-bolt', color: 'emerald', desc: 'HTML and React apps the model writes open in a real live preview window - sandboxed, with console output, phone/desktop width, refresh and open-in-tab.' },
     { id: 'skill_creator', name: 'Skill Creator', icon: 'fa-wand-magic-sparkles', color: 'violet', desc: 'Ask the model to create a new skill (MAKESKILL block) - it is saved with its own on/off toggle in Settings > Skills and taught to every model.' },
     { id: 'mcp_date', group: 'general', name: 'MCP: Current Date & Time', icon: 'fa-calendar-day', color: 'sky', desc: 'MCP tool - gives the model the REAL current date & time on demand (local + UTC, weekday, timezone, Unix stamp). Time-sensitive answers are always correct - no more guessed dates.' },
     { id: 'mcp_calc', group: 'general', name: 'MCP: Calculator', icon: 'fa-calculator', color: 'orange', desc: 'MCP tool - an exact math engine the model can call: arithmetic, powers, roots, trig, logs, factorials, constants (pi, e). It computes instead of guessing.' },
     { id: 'agent_swarm', name: 'Agent Swarm', icon: 'fa-users', color: 'violet', desc: 'MCP tool - the model can spawn 2-25 parallel worker agents (NEVER exactly 1; mode-capped: Fast 5 max, Standard/Plan/Study 10 max, Research/Task the full 25) AS MANY TIMES as it wants during a task. v15 SPECIALIST ROLES: each task gets a role - search (multi-category searches in parallel), engines (multi-engine searches in parallel), scraper (mass parallel full-text scraping, no length limit), browser, fetcher, coder (code interpreter + file creation + live preview + TDD + design polish), office (file reader + PDF + decks), media (charts, images, GIFs), skillcreator (create and clone-and-edit skills), writer (humanizer, citations, audit, summarize) - and role-less general workers do exactly what the orchestrating model instructs.' },
-    { id: 'web_browse', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next.' },
-    { id: 'browser_use', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'BROWSER: <url> - opens the page in the in-page browser (the Web Engine panel: DOMParser text, sandboxed iframe, LinkeDOM, Cheerio) and returns its readable text plus the links on it. Use it to look at a real page, not just its search snippet.' },
+    { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next.' },
+    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'BROWSER: <url> - opens the page in the in-page browser (the Web Engine panel: DOMParser text, sandboxed iframe, LinkeDOM, Cheerio) and returns its readable text plus the links on it. Use it to look at a real page, not just its search snippet.' },
     // ---- v15 NO-BACKEND SKILL PACK (23 core skills; deep-research already ships as the Deep Research mode) ----
     { id: 'chart_studio', name: 'Chart Studio', icon: 'fa-chart-simple', color: 'indigo', desc: 'CHART / DIAGRAM / INFOGRAPHIC: the model emits a fenced echarts (JSON option), mermaid or infographic block and it renders as a real interactive card - charts, flowcharts, mind maps, sequence, ER, gantt, KPI infographics - with PNG export.' },
     { id: 'speak', group: 'general', name: 'Speak (TTS)', icon: 'fa-volume-high', color: 'teal', desc: 'SPEAK: [rate=] [lang=] <text> reads any text aloud with the browser built-in speech engine - free, offline, no key. Adds a Speak button to every answer.' },
@@ -16791,6 +16875,8 @@ function buildSearchLoopPrompt() {
     if (has('skill_creator')) lines.push('CREATE A SKILL - when the user asks you to create/define/save a new skill (a reusable behavior, persona or workflow), output a block:\nMAKESKILL: <skill name>\nDESC: <one line describing what it does>\n<the skill instructions - exact directives you should follow whenever this skill applies>\n/MAKESKILL\nIt is saved instantly and appears in Settings > Skills with its own on/off toggle.');
     lines.push('STYLE: In answers and files you may freely use emojis, markdown tables (| A | B |) to compare or contrast things, **bold**, headings (#, ##), and <font face=\"Georgia\" color=\"#c026d3\" size=\"4\">font spans</font> for different fonts and colors. Do NOT wrap markdown tables or FILE blocks inside code fences - output them as plain text.');
     if (has('web_browse')) lines.push('BROWSE: <url> - browse a page: quick content summary plus the links it contains for further browsing.');
+    if (has('browser_use')) lines.push('BROWSER: <url> - open the page in the in-page Web Engine and read it like a real browser (readable text + the links on it; add " | css-selector" to narrow the extract). A tabact fenced JSON block {"url":"...","selector":"..."} works too.');
+    if (has('linux')) lines.push('LINUX TERMINAL - a real x86 Linux machine (v86: BusyBox ash + dash; /bin /sbin /etc /home /root /proc /sys /dev /tmp /usr /var) lives in this app. Emit a runlinux fenced block with shell commands (ls, cat, echo, grep, sed, awk, find, wc, head, tail, cp, mv, rm, mkdir, chmod, uname -a, busybox ...) and the app runs them in the VM and returns the output. The light in-page shell is runsh; the other terminals: runpython (Python 3/Pyodide), runjs, SQL Sandbox (SQLite), runpostgres (PGlite), runduckdb, runlua, runmicropython, runwebfetch. The user can open the full Linux terminal screen from the header.');
     if (has('browser_use')) lines.push(
         'BROWSER: <url> - open a page and get its readable text plus its links back. ' +
         'Add a selector to dig into one part: BROWSER: <url> | <css selector>. BROWSER: about:blank opens an empty tab. ' +
@@ -17228,8 +17314,11 @@ async function scrapePageContent(url, mode) {
     // for raw FETCH, which must return the page's own bytes.
     if (mode !== 'fetch') {
         try {
+            const _jKey = (function () { try { return (localStorage.getItem('sahu_jina_key') || '').trim(); } catch (e) { return ''; } })();
+            const _jHeaders = { 'Accept': 'text/plain', 'X-Return-Format': 'markdown' };
+            if (_jKey) _jHeaders['Authorization'] = 'Bearer ' + _jKey; // free key from jina.ai bypasses the keyless IP-reputation 401
             const _jRes = await fetch('https://r.jina.ai/' + url, {
-                headers: { 'Accept': 'text/plain', 'X-Return-Format': 'markdown' }
+                headers: _jHeaders
             });
             if (_jRes.ok) {
                 let _jText = await _jRes.text();
@@ -17352,6 +17441,7 @@ function buildV64StandardHint() {
     const parts = [];
     if (on.includes('run_code')) parts.push('runnable code blocks: a fenced block with language runpython for Python 3 (use print() to show output; numpy/pandas/matplotlib work; top-level await works) or runjs for JavaScript (use console.log(); import npm packages from https://esm.sh/<package>; top-level await works). The user gets a Run button for each block.');
     if (on.includes('make_files')) parts.push('downloadable files via a FILE block: FILE[ext]: filename.ext on one line, the raw content on the following lines, closed by a line with exactly /FILE. Formats: txt, md, csv, json; xlsx = rows with cells separated by | (first row = headers; start a new sheet with a ## SheetName line); docx and pdf = markdown-ish content (# H1, ## H2, - bullets, > quote, **bold**, | a | b | tables, optional first line FONT: Georgia); pptx = slides separated by a --- line (first line of a slide = title, then - bullets or | a | b | table).');
+    if (on.includes('linux')) parts.push('a real Linux terminal: fenced blocks with language runlinux (or runsh for the light in-page shell) run inside a BusyBox ash + dash x86 VM (v86) with the standard Unix directory tree (/bin /sbin /etc /home /root /proc /sys /dev /tmp /usr /var) - output comes back under the block. Other in-page terminals: runpython (Python 3/Pyodide), runjs, runpostgres (PGlite), runduckdb, runlua, runmicropython, webfetch; a separate SQL Sandbox runs SQLite.');
     if (on.includes('live_preview')) parts.push('a live app preview: when the user asks for an app/website/UI/game/anything visual, output ONE complete single-file app in a fenced code block with language html (plain HTML/CSS/JS) or react (React 18 + JSX; ALWAYS end with ReactDOM.createRoot(document.getElementById("root")).render(<App />)), with the line PREVIEW: <short title> on the line immediately before the fence - it opens in a live preview window automatically. Keep everything in that single file (no local imports).');
     if (on.includes('skill_creator')) parts.push('skill creation: when the user asks you to create/define a new skill, output a MAKESKILL block: MAKESKILL: <name> on one line, then DESC: <one line>, then the instruction lines, closed by a line with exactly /MAKESKILL - it is saved to Settings > Skills with its own toggle.');
     if (!parts.length) return '';
@@ -22032,6 +22122,31 @@ function toggleStylePopover() {
     if (connectors) connectors.classList.remove('show');
     if (tools) tools.classList.remove('show');
     if (popover) popover.classList.toggle('show');
+}
+
+/**
+ * v51: toggle the Linux Function popover (same behaviour as Choose style)
+ */
+function toggleLinuxFnPopover() {
+    const popover = document.getElementById('linuxFnPopover');
+    const style = document.getElementById('stylePopover');
+    const tools = document.getElementById('toolsMenu');
+    if (style) style.classList.remove('show');
+    if (tools) tools.classList.remove('show');
+    if (popover) popover.classList.toggle('show');
+}
+
+/**
+ * v51: Linux Function entries - open the terminal in a mode, or the browser
+ * @param {string} kind - 'terminal', 'dash', 'busybox', 'browser'
+ */
+function selectLinuxFn(kind) {
+    toggleLinuxFnPopover();
+    if (kind === 'browser') {
+        sahuOpenBrowser();
+        return;
+    }
+    sahuOpenTerm(kind === 'dash' ? 'dash' : (kind === 'busybox' ? 'busybox' : 'terminal'));
 }
 
 /**
@@ -27256,7 +27371,7 @@ document.addEventListener('click', function (e) {
 
     var V86_MJS   = "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/libv86.mjs";
     var V86_WASM  = "https://cdn.jsdelivr.net/npm/v86@0.5.494/build/v86.wasm";
-    var SEABIOS   = "https://raw.githubusercontent.com/copy/v86/master/bios/seabios.bin";
+    var SEABIOS   = "https://cdn.jsdelivr.net/gh/copy/v86@3d290f2/bios/seabios.bin";
     var CMDLINE   = "console=ttyS0 rdinit=/init loglevel=4";
 
     var PROMPT = "sahu:v86$ ";
@@ -27524,6 +27639,159 @@ document.addEventListener('click', function (e) {
 
     /* header button hook */
     window.sahuOpenLinux = function () { window.SahuLinux.open(); };
+
+    /* ---- v51: unified terminal (Linux Function menu) --------------------
+       One overlay terminal. Bare lines run in the POSIX shell (the JS shell
+       with dash + busybox builtins); a language prefix routes the rest of the
+       line to that runtime through window.runUserCode: python js pg duckdb
+       lua mpy linux(v86). `sql` uses the persistent SQL Sandbox database
+       (window.__V916.sqlTool). Modes: terminal | dash | busybox. */
+    window.sahuTerm = (function () {
+        var el = null, outEl = null, inEl = null, langEl = null, psEl = null;
+        var curLang = 'sh';
+        var HIST = [], hi = 0;
+        var sess = 0; /* v51: session id - drops stale async results after close/reopen */
+
+        var PREFIX = {
+            python: 'python', python3: 'python', py: 'python',
+            js: 'js', javascript: 'js', node: 'js',
+            sql: 'sql', sqlite: 'sql', sqlite3: 'sql',
+            pg: 'pg', postgres: 'pg', psql: 'pg', pglite: 'pg',
+            duckdb: 'duckdb', duck: 'duckdb',
+            lua: 'lua',
+            mpy: 'mpy', micropython: 'mpy',
+            linux: 'linux', v86: 'linux',
+            sh: 'sh', dash: 'sh', busybox: 'sh', bash: 'sh', shell: 'sh', zsh: 'sh'
+        };
+        var TITLES = { terminal: 'Terminal', dash: 'Dash Terminal', busybox: 'Busybox Terminal' };
+        var HELP = 'runtime prefixes (one line each):\n' +
+            '  python <code>    Python 3 (Pyodide)\n' +
+            '  js <code>        JavaScript (sandboxed worker)\n' +
+            '  sql <statement>  SQLite - persistent sandbox DB (sql.js)\n' +
+            '  pg <query>       Postgres in the page (PGlite)\n' +
+            '  duckdb <query>   DuckDB-WASM analytics SQL\n' +
+            '  lua <code>       Lua 5.4\n' +
+            '  mpy <code>       MicroPython\n' +
+            '  linux <cmds>     real x86 Linux VM (v86: BusyBox ash + dash; first boot downloads the image)\n' +
+            '  bare lines       POSIX shell - dash + busybox applets (type: busybox)\n' +
+            'special: help  clear  exit    history: ArrowUp / ArrowDown';
+
+        function print(s, cls) {
+            if (!outEl) return;
+            var d = document.createElement('div');
+            d.className = 'st-line' + (cls ? ' ' + cls : '');
+            d.textContent = (s === undefined || s === null) ? '' : String(s);
+            outEl.appendChild(d);
+            outEl.scrollTop = outEl.scrollHeight;
+        }
+
+        function setLang(l) {
+            curLang = l;
+            if (langEl) langEl.textContent = l;
+            if (psEl) psEl.textContent = (l === 'sh' ? 'sh$' : l + '$');
+        }
+
+        function banner(mode) {
+            print('SahuAI ' + (TITLES[mode] || 'Terminal'));
+            if (mode === 'dash') print('dash (POSIX shell). Every BusyBox-style applet is available - type: busybox', 'st-dim');
+            else if (mode === 'busybox') print('BusyBox shell - commands run through the busybox applets.', 'st-dim');
+            else print('Bare lines run in the shell. Prefix a line to switch runtime: python / js / sql / pg / duckdb / lua / mpy / linux. Type help.', 'st-dim');
+            print('');
+        }
+
+        function open(mode) {
+            close();
+            sess++;
+            el = document.createElement('div');
+            el.className = 'sahu-term';
+            el.innerHTML =
+                '<div class="sahu-term-h"><span class="sahu-term-dot"></span>' +
+                '<span class="sahu-term-title">' + (TITLES[mode] || 'Terminal') + '</span>' +
+                '<span class="sahu-term-lang">sh</span>' +
+                '<button type="button" class="sahu-term-x" title="Close"><i class="fas fa-times"></i></button></div>' +
+                '<div class="sahu-term-out"></div>' +
+                '<div class="sahu-term-in"><span class="sahu-term-ps">sh$</span>' +
+                '<input type="text" class="sahu-term-input" spellcheck="false" autocomplete="off" placeholder="command, or python/js/sql/pg/duckdb/lua/mpy/linux prefix"></div>';
+            document.body.appendChild(el);
+            outEl = el.querySelector('.sahu-term-out');
+            inEl = el.querySelector('.sahu-term-input');
+            langEl = el.querySelector('.sahu-term-lang');
+            psEl = el.querySelector('.sahu-term-ps');
+            el.querySelector('.sahu-term-x').addEventListener('click', close);
+            el.addEventListener('mousedown', function (ev) { if (ev.target === el) close(); });
+            inEl.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter') { var v = inEl.value; inEl.value = ''; run(v); }
+                else if (ev.key === 'ArrowUp') { if (hi > 0) { hi--; inEl.value = HIST[hi] || ''; } ev.preventDefault(); }
+                else if (ev.key === 'ArrowDown') {
+                    if (hi < HIST.length - 1) { hi++; inEl.value = HIST[hi] || ''; }
+                    else { hi = HIST.length; inEl.value = ''; }
+                    ev.preventDefault();
+                }
+            });
+            setLang('sh');
+            banner(mode);
+            setTimeout(function () { if (inEl) inEl.focus(); }, 60);
+        }
+
+        function close() {
+            if (el && el.parentNode) el.parentNode.removeChild(el);
+            el = null; outEl = null; inEl = null; langEl = null; psEl = null;
+        }
+
+        function fmtR(r) {
+            if (!r) return '(no output)';
+            var t = '';
+            if (r.output) t += String(r.output);
+            if (r.error) t += (t ? '\n' : '') + '[error] ' + r.error;
+            if (!t) t = r.ok === false ? '(failed, no output)' : '(ok, no output)';
+            if (typeof r.ms === 'number') t += '\n[' + Math.round(r.ms) + ' ms]';
+            return t;
+        }
+
+        async function runLang(lang, code, mySess) {
+            print('');
+            try {
+                if (lang === 'sql') {
+                    if (!window.__V916 || typeof window.__V916.sqlTool !== 'function') { print('[error] SQL Sandbox not loaded', 'st-err'); return; }
+                    var res = await window.__V916.sqlTool(code, null);
+                    if (sess !== mySess) return;
+                    print(res && String(res) || '(ok, no output)');
+                    print('');
+                    return;
+                }
+                if (typeof window.runUserCode !== 'function') { print('[error] sandbox runtime not loaded', 'st-err'); return; }
+                var r = await window.runUserCode(code, lang);
+                if (sess !== mySess) return;
+                print(fmtR(r), r && r.ok === false ? 'st-err' : '');
+            } catch (e) {
+                if (sess !== mySess) return;
+                print('[error] ' + String((e && e.message) || e), 'st-err');
+            }
+            print('');
+        }
+
+        async function run(line) {
+            var s = String(line == null ? '' : line).trim();
+            var mySess = sess;
+            print('$ ' + s, 'st-cmd');
+            if (!s) return;
+            HIST.push(s); hi = HIST.length;
+            var low = s.toLowerCase();
+            if (low === 'exit' || low === 'quit' || low === 'close') { close(); return; }
+            if (low === 'clear' || low === 'cls') { if (outEl) outEl.innerHTML = ''; return; }
+            if (low === 'help' || low === '?') { print(HELP, 'st-dim'); print(''); return; }
+            var head = s.split(/\s+/)[0];
+            var w0 = head.toLowerCase();
+            var rest = s.slice(head.length).replace(/^\s+/, '');
+            var lang = PREFIX[w0];
+            if (lang && rest) { return runLang(lang, rest, mySess); } /* one-shot: the default stays */
+            if (lang && !rest) { setLang(lang); print('runtime: ' + lang + ' - bare lines now run here (prefix another language or type the command after it)', 'st-dim'); print(''); return; }
+            return runLang(curLang, s, mySess);
+        }
+
+        return { open: open, close: close, run: run };
+    })();
+    window.sahuOpenTerm = function (mode) { window.sahuTerm.open(mode === 'dash' || mode === 'busybox' ? mode : 'terminal'); };
 })();
 
 </script>

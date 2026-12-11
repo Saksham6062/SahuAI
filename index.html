@@ -8306,7 +8306,7 @@ const state = {
     
     // Single Model Mode
     singleModelMode: false,
-    singleModelId: 'z-ai/glm-5.3-flash',
+    singleModelId: '',
     
     // Model Response Count (1x, 2x, 3x per model)
     modelResponseCounts: {},
@@ -9088,7 +9088,7 @@ function loadState() {
                 }
                 if (state.singleModelId) {
                     const stillThere = Object.values(PROVIDERS).some(p => p.models && Object.values(p.models).indexOf(state.singleModelId) !== -1);
-                    if (!stillThere) state.singleModelId = 'z-ai/glm-5.3-flash';
+                    if (!stillThere) state.singleModelId = '';
                 }
             } catch (e) { console.warn('v15 state migration skipped:', e); }
             // Single Model Mode UI was removed (user request) - force it off
@@ -9266,7 +9266,7 @@ function loadState() {
 
         // CLEANUP: If singleModelId references a removed model, reset it
         if (state.singleModelId && REMOVED_MODEL_IDS.includes(state.singleModelId)) {
-            state.singleModelId = 'z-ai/glm-5.3-flash';
+            state.singleModelId = '';
             saveState();
         }
     } catch (e) {
@@ -9704,7 +9704,7 @@ function confirmClearHistory() {
     state.messages = [];
     state.currentChatId = null;
     state.selectedModels = [];
-    state.singleModelId = 'z-ai/glm-5.3-flash';
+    state.singleModelId = '';
     
     // Clear UI
     const container = document.getElementById('messagesContainer');
@@ -11653,18 +11653,41 @@ function updateChatHistory() {
  * - Never persists while Incognito Mode is active (nothing is stored)
  * - Handles localStorage quota errors by dropping the oldest chats
  */
+function _sahuSlimHistory(list) {
+    // v58: strip heavy payloads from the PERSISTED copy (in-memory state
+    // keeps full data) so heavy chats never blow the localStorage quota -
+    // the old drop-half-then-fail path could wipe the whole history.
+    return (list || []).map(function (ch) {
+        const msgs = (ch.messages || []).map(function (m) {
+            const mm = Object.assign({}, m);
+            if (mm.agentTrace && mm.agentTrace.length > 25000) mm.agentTrace = mm.agentTrace.slice(0, 25000) + '<!-- v58: trace truncated to fit storage -->';
+            if (mm.sources && mm.sources.length > 60) mm.sources = mm.sources.slice(0, 60);
+            if (mm.files && mm.files.length) mm.files = mm.files.map(function (f) {
+                const ff = Object.assign({}, f);
+                if (ff.content && String(ff.content).length > 40000) { ff.content = String(ff.content).slice(0, 40000); ff.truncated = true; }
+                return ff;
+            });
+            if (mm.content && String(mm.content).length > 120000) mm.content = String(mm.content).slice(0, 120000);
+            return mm;
+        });
+        return Object.assign({}, ch, { messages: msgs });
+    });
+}
 function persistChatHistory() {
     if (typeof state !== 'undefined' && state.incognitoMode) return;
     try {
-        localStorage.setItem('sahu_chat_history', JSON.stringify(state.chatHistory));
+        localStorage.setItem('sahu_chat_history', JSON.stringify(_sahuSlimHistory(state.chatHistory)));
     } catch (e) {
-        // Storage full - drop oldest half of history and retry
-        try {
-            state.chatHistory = state.chatHistory.slice(0, Math.max(1, Math.floor(state.chatHistory.length / 2)));
-            localStorage.setItem('sahu_chat_history', JSON.stringify(state.chatHistory));
-        } catch (e2) {
-            console.warn('Failed to persist chat history:', e2);
+        // Storage full - progressively drop the OLDEST chats (never the
+        // newest one, which is the session the user just had) and retry
+        const _hist = state.chatHistory || [];
+        for (let _keep = Math.max(1, Math.floor(_hist.length / 2)); _keep >= 1; _keep = Math.max(1, Math.floor(_keep / 2))) {
+            try {
+                localStorage.setItem('sahu_chat_history', JSON.stringify(_sahuSlimHistory(_hist.slice(_hist.length - _keep))));
+                return;
+            } catch (e2) {}
         }
+        console.warn('Failed to persist chat history: storage quota exceeded even after shrinking', e);
     }
 }
 
@@ -11995,7 +12018,11 @@ async function searchWeb(query, enginesOverride, engineLimits, forceEngines) {
      * relays (+ Whisper audio) where it is essential - never for search.
      */
     const PROXY_BUILDERS = [
-        (u) => u,
+        // v58: the OWN private worker relay - the keyless third-party proxy
+        // set has rotted (r.jina.ai 401 on IP reputation, allorigins 520,
+        // codetabs 521 as of v58 live testing); the private worker relays
+        // pages reliably, keyless, for search/scrape/fetch/browse.
+        (u) => 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/?url=' + encodeURIComponent(u),
         (u) => 'https://r.jina.ai/' + u,
         // v57: urltomarkdown - keyless reader, returns clean markdown (200
         // verified where r.jina.ai 401s on IP reputation and corsproxy.io
@@ -14337,7 +14364,27 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
             // param we sent from best-guess knowledge -> REMEMBER the
             // rejection, strip the params and retry ONCE with a clean body -
             // the app learns each model's real parameter dialect.
-            if (window.RADE && _applied && _applied.params.length && (response.status === 400 || response.status === 422) && RADE.isParamError(_errBody) && !controller.signal.aborted) {
+            // v58 NVIDIA KEY SELF-HEAL: a stale/wrong key saved in
+            // localStorage makes every relay call 401 "Unauthorized access"
+            // (bot mode + chat mode). The valid key ships inside the app -
+            // on a 401 with a non-builtin stored key, swap in the built-in
+            // key, persist it and retry once before surfacing the error.
+            let _healed401 = false;
+            if ((response.status === 401 || response.status === 403) && providerKey === 'nvidia' && !controller.signal.aborted) {
+                const _builtInKey = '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';
+                const _storedKey = localStorage.getItem(provider.keyName);
+                if (_storedKey !== _builtInKey) {
+                    try { localStorage.setItem(provider.keyName, _builtInKey); } catch (_eKH) {}
+                    headers['Authorization'] = 'Bearer ' + _builtInKey;
+                    try {
+                        response = await fetch(url, { method: 'POST', headers, body: JSON.stringify(requestBody), signal: controller.signal });
+                    } catch (_eH401) { response = null; }
+                    _healed401 = !!(response && response.ok);
+                }
+            }
+            if (_healed401) {
+                // v58: the built-in manthan key healed the 401 - fall through to the normal parse path
+            } else if (window.RADE && _applied && _applied.params.length && (response.status === 400 || response.status === 422) && RADE.isParamError(_errBody) && !controller.signal.aborted) {
                 RADE.noteParamFailure(providerKey, modelId, _applied.params);
                 RADE.strip(requestBody);
                 try {
@@ -14349,7 +14396,8 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
                 }
                 // healed - fall through into the normal parse path below
             } else {
-                throw new Error(`${response.status}: ${_errBody}`);
+                const _hint401 = (response && (response.status === 401 || response.status === 403) && providerKey === 'nvidia') ? ' - the NVIDIA relay rejected the API key. Open Settings > Active Providers > API Keys and set a valid key (the built-in Manthan key is used automatically when no key is saved).' : '';
+                throw new Error(`${response.status}: ${_errBody}` + _hint401);
             }
         }
         
@@ -15775,7 +15823,8 @@ function _searchTabFilter(list, tab) {
 }
 
 const THUMB_PROXIES = [
-    (u) => u,
+    // v58: own worker relay leg (third-party thumb proxies have rotted)
+    (u) => 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/?url=' + encodeURIComponent(u),
     (u) => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u),
     (u) => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(u),
     (u) => 'https://corsproxy.io/?url=' + encodeURIComponent(u)
@@ -16510,11 +16559,11 @@ async function runStandardAggregation(fullPrompt, container, chatId) {
  * @param {string} chatId - Chat ID
  */
 async function runSingleModelMode(fullPrompt, container, chatId) {
-    const model = state.selectedModels.find(m => m.modelId === state.singleModelId) ||
-        { provider: 'nvidia', modelId: state.singleModelId, modelKey: state.singleModelId };
-    
+    const model = state.selectedModels.find(m => m.modelId === state.singleModelId);
+
     if (!model) {
-        showToast('Selected model not found', 'error');
+        // v58: no silent default - the picked single model must exist in selectedModels
+        showToast('No model selected - open Settings > Configure Models and pick a model first', 'error');
         return;
     }
     
@@ -17410,7 +17459,11 @@ async function scrapePageContent(url, mode) {
     // pages stay reachable on any network. The own worker is NOT used here
     // - only the third-party CORS proxies that make page skills workable.
     const _pageLegs = [
-        (u) => u,
+        // v58: the OWN private worker relay - the keyless third-party proxy
+        // set has rotted (r.jina.ai 401 on IP reputation, allorigins 520,
+        // codetabs 521 as of v58 live testing); the private worker relays
+        // pages reliably, keyless, for search/scrape/fetch/browse.
+        (u) => 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/?url=' + encodeURIComponent(u),
         (u) => 'https://r.jina.ai/' + u,
         // v57: keyless markdown reader - works where r.jina.ai 401s (IP
         // reputation) and corsproxy.io now demands an API key
@@ -18292,7 +18345,13 @@ function renderSavedFileCards(files) {
 // if they are toggled off in Settings.
 // ============================================
 async function runFastMode(fullPrompt, container, chatId) {
-    const model = state.selectedModels[0] || { provider: 'nvidia', modelId: 'z-ai/glm-5.3-flash', modelKey: 'GLM 5.3 Flash' };
+    const model = state.selectedModels[0];
+    if (!model) {
+        // v58: the silent GLM default was REMOVED - the user picks a model
+        showToast('No model selected - open Settings > Configure Models and pick a model first', 'error');
+        if (container) container.innerHTML += '<div class="message-container message-assistant"><div class="message-bubble"><b>No model selected.</b> The built-in default model was removed. Open <b>Settings &rarr; Configure Models</b>, pick a model, then send your message again.</div></div>';
+        return;
+    }
     const divId = `fast-${Date.now()}`;
     if (container) {
         container.innerHTML += `
@@ -18416,7 +18475,13 @@ window.runFastMode = runFastMode;
 
 async function runSearchMode(fullPrompt, container, chatId, displayMode) {
     displayMode = displayMode || 'resources'; // 'resources' = search mode, 'chat' = normal chat with web tool
-    const model = state.selectedModels[0] || { provider: 'nvidia', modelId: 'z-ai/glm-5.3-flash', modelKey: 'GLM 5.3 Flash' };
+    const model = state.selectedModels[0];
+    if (!model) {
+        // v58: the silent GLM default was REMOVED - the user picks a model
+        showToast('No model selected - open Settings > Configure Models and pick a model first', 'error');
+        if (container) container.innerHTML += '<div class="message-container message-assistant"><div class="message-bubble"><b>No model selected.</b> The built-in default model was removed. Open <b>Settings &rarr; Configure Models</b>, pick a model, then send your message again.</div></div>';
+        return;
+    }
     const divId = `search-${Date.now()}`;
 
     if (container) {
@@ -26968,7 +27033,13 @@ try { window.renderInputModeTags(); } catch (e) {}
 
     // ---------------- the shared research loop ----------------
     async function researchLoop(tier, fullPrompt, container, chatId) {
-        var model = (state.selectedModels && state.selectedModels[0]) || { provider: 'nvidia', modelId: 'z-ai/glm-5.3-flash', modelKey: 'GLM 5.3 Flash' };
+        var model = (state.selectedModels && state.selectedModels[0]);
+        if (!model) {
+            // v58: the silent GLM default was REMOVED - the user picks a model
+            showToast('No model selected - open Settings > Configure Models and pick a model first', 'error');
+            if (container) container.innerHTML += '<div class="message-container message-assistant"><div class="message-bubble"><b>No model selected.</b> The built-in default model was removed. Open <b>Settings &rarr; Configure Models</b>, pick a model, then send your message again.</div></div>';
+            return;
+        }
         var divId = 'rsrch-' + Date.now();
         var t0 = Date.now();
 
@@ -33343,7 +33414,13 @@ window.SahuiUI = (function () {
         round = round || 0;
         if (round === 0) pendingResults = [];
         var model = null;
-        try { model = state.selectedModels[0] || { provider: 'nvidia', modelId: 'z-ai/glm-5.3-flash' }; } catch (e) { model = { provider: 'nvidia', modelId: 'z-ai/glm-5.3-flash' }; }
+        try { model = state.selectedModels[0]; } catch (e) { model = null; }
+        if (!model) {
+            // v58: the silent GLM default was REMOVED - the user picks a model
+            setStatus('No model selected - open Settings > Configure Models and pick a model first', false);
+            showToast('No model selected - pick a model in Settings > Configure Models first', 'error');
+            return;
+        }
         running = true; stopFlag = false; sendBtn.innerHTML = ico('stop'); sendBtn.title = 'Stop';
         setStatus(round === 0 ? 'Thinking…' : 'Working (round ' + (round + 1) + ')…', true);
         typing.classList.add('sk-show');
@@ -33447,7 +33524,8 @@ window.SahuiUI = (function () {
         suggBox.innerHTML = '';
         if (!lastAnswer || !window.callModelWithFallback) return;
         try {
-            var model = state.selectedModels[0] || { provider: 'nvidia', modelId: 'z-ai/glm-5.3-flash' };
+            var model = state.selectedModels[0];
+            if (!model) return; // v58: no silent default model
             callModelWithFallback(model.provider, model.modelId, [
                 { role: 'system', content: 'Propose exactly 3 very short follow-up questions the user might ask next. Output ONLY a JSON array of 3 strings, nothing else.' },
                 { role: 'user', content: String(lastAnswer).slice(0, 1500) }

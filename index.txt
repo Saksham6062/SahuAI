@@ -11175,6 +11175,21 @@ function _sahuQueueAttachment(att) {
         // picking the same file twice is a silent no-op
         if (state.attachments.some(a => a.name === att.name && a.size === att.size)) return true;
         state.attachments.push(att);
+        // v68: read the text out of the picture locally, once, and keep it with
+        // the attachment - the model gets exact characters instead of guessing
+        try {
+            if (att && att.kind === 'image' && att.base64 && window.SahuOCR && !att.ocrText) {
+                (async function () {
+                    try {
+                        showToast('Reading the image on this device…', 'info');
+                        const r = await SahuOCR.run(att.base64);
+                        att.ocrText = r.text || '';
+                        att.ocrLines = r.lines || [];
+                        if (att.ocrText) showToast('OCR: ' + (r.lines || []).length + ' lines read locally', 'success');
+                    } catch (e) { console.warn('OCR skipped', e); }
+                })();
+            }
+        } catch (e) {}
         return true;
     } catch (e) { return false; }
 }
@@ -11226,7 +11241,15 @@ window.renderAttachmentChips = renderAttachmentChips;
 
 function _sahuAttachmentTextBlock() {
     const t = (state.attachments || []).map(a => a.text).filter(Boolean).join('\n\n---\n\n') || state.uploadedFileContent || '';
-    return t ? '\n\n[ATTACHED FILE CONTENT]:\n' + t + '\n[END FILE CONTENT]\nAnalyze this file context if relevant.' : '';
+    // v68: text read out of the attached pictures by the on-device OCR
+    const _ocr = (state.attachments || [])
+        .filter(a => a && a.ocrText)
+        .map(a => '[OCR of ' + (a.name || 'image') + ' - read on this device, exact characters]:\n' + a.ocrText)
+        .join('\n\n---\n\n');
+    let out = '';
+    if (t) out += '\n\n[ATTACHED FILE CONTENT]:\n' + t + '\n[END FILE CONTENT]\nAnalyze this file context if relevant.';
+    if (_ocr) out += '\n\n' + _ocr + '\n[END OCR]\nThis text was read from the picture by OCR on the device - quote it as the source of truth for any characters in the image, do not re-read the picture yourself.';
+    return out;
 }
 
 function _sahuAttachmentImages() {
@@ -19437,7 +19460,12 @@ function _providerModelsBase(providerKey) {
     let p = PROVIDERS[providerKey];
     if (!p) p = (state.customProviders || []).find(x => x.id === providerKey);
     if (!p || !p.endpoint) return null;
-    return p.endpoint.replace(/\/chat\/completions\s*$/i, '');
+    let b = String(p.endpoint).trim().replace(/\/chat\/completions\s*$/i, '').replace(/\/+$/, '');
+    // v68: a custom domain often already ends in /v1 or /openai/v1. Appending
+    // '/models' blindly produced /openai/v1/openai/v1/models (Groq) and 404s.
+    b = b.replace(/(\/openai\/v1|\/v1)\/\1$/i, '$1');
+    b = b.replace(/\/models$/i, '');
+    return b;
 }
 
 async function fetchProviderModels(providerKey) {
@@ -19462,9 +19490,13 @@ async function fetchProviderModels(providerKey) {
     // Leg 1: direct browser call (works for CORS-open providers like B.AI).
     // Leg 2 (keyless endpoints only): allorigins text relay, in case the
     // provider's /models is CORS-locked but needs no auth (e.g. OpenCode Zen).
-    const _legs = [{ url: base + '/models', hdr: headers }];
+    // v68: a few providers keep /models on a different prefix than chat
+    let _modelsUrl = base + '/models';
+    if (/openrouter\.ai/i.test(base) && !/\/api\/v1$/i.test(base)) _modelsUrl = 'https://openrouter.ai/api/v1/models';
+    if (/api\.groq\.com/i.test(base) && !/\/openai\/v1$/i.test(base)) _modelsUrl = 'https://api.groq.com/openai/v1/models';
+    const _legs = [{ url: _modelsUrl, hdr: headers }];
     if (!apiKey && !p.authHeader) {
-        _legs.push({ url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent(base + '/models'), hdr: {} });
+        _legs.push({ url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent(_modelsUrl), hdr: {} });
     }
     let lastErr = 'Fetch failed';
     for (let li = 0; li < _legs.length; li++) {

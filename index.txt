@@ -16725,6 +16725,8 @@ const SAHU_SKILLS = [
     { id: 'mcp_calc', group: 'general', name: 'MCP: Calculator', icon: 'fa-calculator', color: 'orange', desc: 'MCP tool - an exact math engine the model can call: arithmetic, powers, roots, trig, logs, factorials, constants (pi, e). It computes instead of guessing.' },
     { id: 'agent_swarm', name: 'Agent Swarm', icon: 'fa-users', color: 'violet', desc: 'MCP tool - the model can spawn 2-25 parallel worker agents (NEVER exactly 1; mode-capped: Fast 5 max, Standard/Plan/Study 10 max, Research/Task the full 25) AS MANY TIMES as it wants during a task. v15 SPECIALIST ROLES: each task gets a role - search (multi-category searches in parallel), engines (multi-engine searches in parallel), scraper (mass parallel full-text scraping, no length limit), browser, fetcher, coder (code interpreter + file creation + live preview + TDD + design polish), office (file reader + PDF + decks), media (charts, images, GIFs), skillcreator (create and clone-and-edit skills), writer (humanizer, citations, audit, summarize) - and role-less general workers do exactly what the orchestrating model instructs.' },
     { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next.' },
+    { id: 'ocr_docs', group: 'webbrowser', name: 'OCR & Sensitive Documents', icon: 'fa-eye', color: 'emerald',
+      desc: 'OCR: <image> reads text out of a picture ON THIS DEVICE with PP-OCRv6 (fp16, WASM) - no upload, no key. The model must use it instead of describing an image from its own vision, and it is the only right tool for sensitive documents (admit cards, IDs, bank statements, medical reports, bills): the picture never leaves the phone.' },
     { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'A real browsing stack, no extension required: WEB: <url> reads a page (text + numbered links + forms), sahuweb fills and submits a form, WEBVIEW: embeds the page live in the chat, WEBIMAGES: shows its pictures, SCREENSHOT: captures it, and the terminal can browse too (web / webview / webimg, wget). BROWSER: adds real browser tabs when the extension is installed.' },
     // ---- v15 NO-BACKEND SKILL PACK (23 core skills; deep-research already ships as the Deep Research mode) ----
     { id: 'chart_studio', name: 'Chart Studio', icon: 'fa-chart-simple', color: 'indigo', desc: 'CHART / DIAGRAM / INFOGRAPHIC: the model emits a fenced echarts (JSON option), mermaid or infographic block and it renders as a real interactive card - charts, flowcharts, mind maps, sequence, ER, gantt, KPI infographics - with PNG export.' },
@@ -16968,6 +16970,17 @@ function buildSearchLoopPrompt() {
         'WEBVIEW: <url> embeds the page itself in the chat as a live rendered frame, on demand. ' +
         'All three run only when you emit them - nothing loads by itself.'
     );
+    if (has('ocr_docs')) lines.push(
+        'OCR - READING TEXT FROM A PICTURE. When the user sends an image, or you have a screenshot of a page, and you need the TEXT in it, ' +
+        'use OCR: <url-or-data-url> - it runs PP-OCRv6 small (fp16) ON THIS DEVICE through WASM and returns every line with a confidence.\n' +
+        'DO NOT read text out of an image with your own eyes. Your vision is for layout, colour and "what is this a picture of"; it drops characters, ' +
+        'invents digits and cannot be checked. OCR gives exact characters you can quote. If both are available, OCR is the source of truth - say so.\n' +
+        'SENSITIVE DOCUMENTS - admit cards, marksheets, Aadhaar/PAN, bank statements, medical reports, bills, tickets, anything with a name, number or address. ' +
+        'For these OCR is not just better, it is the ONLY acceptable path: it runs inside the page, so the picture is never uploaded anywhere. ' +
+        'Rules: (1) run OCR: first, before you describe anything; (2) do not repeat full identifiers back unless the user asked for them - quote what is needed; ' +
+        '(3) never paste the image or its text into a search box, a third-party site or a file upload; (4) if OCR returns a low confidence on a critical field, say so instead of guessing.\n' +
+        'WORKFLOW for a portal form: WEB: or browser --shot the page, OCR: the screenshot (and the captcha crop), fill with a sahuweb block, then shot again to confirm.'
+    );
     if (has('browser_use')) lines.push('BROWSER: <url> - open the page in the in-page Web Engine and read it like a real browser (readable text + the links on it; add " | css-selector" to narrow the extract). A tabact fenced JSON block {"url":"...","selector":"..."} works too.');
     if (has('linux')) lines.push('LINUX TERMINAL - a real x86 Linux machine (v86: BusyBox ash + dash; /bin /sbin /etc /home /root /proc /sys /dev /tmp /usr /var) lives in this app. Emit a runlinux fenced block with shell commands (ls, cat, echo, grep, sed, awk, find, wc, head, tail, cp, mv, rm, mkdir, chmod, uname -a, busybox ...) and the app runs them in the VM and returns the output. The light in-page shell is runsh; the other terminals: runpython (Python 3/Pyodide), runjs, SQL Sandbox (SQLite), runpostgres (PGlite), runduckdb, runlua, runmicropython, runwebfetch. The user can open the full Linux terminal screen from the header.');
     if (has('browser_use')) lines.push(
@@ -17005,6 +17018,14 @@ function buildSearchLoopPrompt() {
         '  3. read the characters in that image yourself and put them in the form with a sahuweb block, together with the other fields;\n' +
         '  4. capture again to confirm it went through. If the characters are unreadable, ask the user for them - do not give up on the task.\n' +
         '  You cannot type a password you were never given; you can read a picture you were shown.\n' +
+        'LINUX VM SHELL - what actually works, and the flags that DO NOT exist there:\n' +
+        '  wget in the VM is BusyBox: only -c -q -O FILE -o FILE -S -T SEC -U UA -Y on/off -P DIR. ' +
+        'It has NO --keep-session-cookies, NO --save-cookies, NO --tries, NO --timeout, NO --load-cookies - those are GNU wget and fail with "unrecognized option". ' +
+        'There is NO webget and NO curl in the VM.\n' +
+        '  For anything network-related in the VM use the bridge instead: `browser --get URL FILE` downloads raw bytes, `browser --dump URL` gives text, ' +
+        '`browser --shot URL` renders the page, `browser --view URL` embeds it. These go through the host and are not limited by BusyBox.\n' +
+        '  Never chain a failed command into grep on a file that was never written - check `wc -c` first and stop retrying the same thing. ' +
+        'Cookies: the host bridge fetch is stateless, so a session that needs cookies cannot be carried inside the VM - say that plainly instead of looping.\n' +
         'LINUX VM - the in-page Linux is a real x86 machine with a headless browser at /bin/browser that bridges through the host page. ' +
         'Call it with a fenced block (this is the ONLY way it runs - a bare line does nothing):\n```runlinux\nbrowser --shot "https://site/page"\n```\n' +
         'Commands: ' +
@@ -31127,14 +31148,18 @@ document.addEventListener('click', function (e) {
 
     /* `wget`/`curl`/`webget` for the POSIX shell (text assets into the FS) */
     async function shellDownload(code, sh) {
-        var argv = String(code).trim().split(/\s+/).slice(1);
+        // v67: accept GNU-style flags too (--keep-session-cookies, --tries=2 ...)
+        // and just ignore the ones we cannot honour, instead of failing.
+        var raw = String(code).trim();
+        var argv = raw.split(/\s+/).slice(1).filter(function (t) { return t && t.charAt(0) !== '-'; });
         var url = '', name = '', skipNext = false;
+        var mO = raw.match(/(?:^|\s)-O\s+(\S+)/) || raw.match(/(?:^|\s)-o\s+(\S+)/);
+        if (mO) name = mO[1];
         for (var i = 0; i < argv.length; i++) {
-            var a = argv[i];
-            if (skipNext) { name = a; skipNext = false; continue; }
-            if (a === '-O' || a === '-o') { skipNext = true; continue; }
-            if (/^-[a-zA-Z]/.test(a)) continue;
-            if (!url) url = a;
+            var a = argv[i].replace(/^["']|["']$/g, '');
+            if (name && a === name) continue;
+            if (!/^(https?:)?\/\//i.test(a) && !/\./.test(a)) continue;
+            if (!url) { url = a; break; }
         }
         if (!url) return { ok: false, output: 'wget: missing URL\nusage: wget [-O name] <url>\n', image: null };
         if (!name) {

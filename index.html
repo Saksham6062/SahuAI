@@ -18631,10 +18631,25 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     }
                 });
             } catch (eLoop) {
+                // v66: a 503 "content safety screening is temporarily unavailable"
+                // is a provider outage, not our bug - retrying the same model six
+                // times just burns the turn. Retry twice with a pause, then stop
+                // with something the user can act on.
+                var _msg = String((eLoop && eLoop.message) || 'unknown');
+                var _outage = /503/.test(_msg) && /content safety|temporarily unavailable/i.test(_msg);
+                if (_outage) {
+                    window.__sahuOutage = (window.__sahuOutage || 0) + 1;
+                    if (window.__sahuOutage >= 3) {
+                        addTrace('<span class="ml-4 text-red-500">the model provider is down (503 content safety) - stopping instead of retrying</span>');
+                        throw new Error('The model provider is temporarily unavailable (503: content safety screening). Switch model in the Model sheet and try again.');
+                    }
+                    addTrace('<span class="ml-4 text-amber-500">provider 503 (content safety) - waiting 3s, then retrying</span>');
+                    await new Promise(function (r) { setTimeout(r, 3000); });
+                } else { window.__sahuOutage = 0; }
                 // v5.6f: a provider error mid-loop must not throw away the
                 // research. Burn this turn, tell the model, retry next turn.
                 if (turn < MAX_TURNS - 1) {
-                    addTrace(`<span class="ml-4 text-red-500">model error (${escapeHtml(eLoop.message || 'unknown')}) - retrying</span>`);
+                    if (!_outage) addTrace(`<span class="ml-4 text-red-500">model error (${escapeHtml(_msg)}) - retrying</span>`);
                     convo.push({ role: 'user', content: '[system] The previous model call failed. Continue: either use a skill again or write your final answer starting with ANSWER:.' });
                     if (liveThink) liveThink.textContent = '';
                     continue;
@@ -31750,14 +31765,21 @@ document.addEventListener('click', function (e) {
         var l = String(lang || '').toLowerCase();
         if (l === 'linux' || l === 'v86' || l === 'runlinux' || l === 'run-linux' || l === 'runv86' || l === 'run-v86') {
             var t0 = Date.now();
-            try {
-                var r = await runInVM(code, 180000);
-                r.ms = Date.now() - t0;
-                setStatus('');
-                return r;
-            } catch (e) {
-                return { ok: false, output: '', error: String(e && e.message || e), ms: Date.now() - t0 };
+            // v66: run the lines one at a time. Two `browser --shot` calls used to
+            // reach the VM as a single line, and the second decode failed.
+            var _lines = String(code).split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+            var _out = [], _err = '';
+            for (var _i = 0; _i < _lines.length; _i++) {
+                try {
+                    var _r = await runInVM(_lines[_i], 180000);
+                    if (_r && _r.output) _out.push(_r.output);
+                    if (_r && _r.error) _err += (_err ? '\n' : '') + _r.error;
+                } catch (e) {
+                    _err += (_err ? '\n' : '') + String(e && e.message || e);
+                }
             }
+            setStatus('');
+            return { ok: !_err, output: _out.join('\n'), error: _err, ms: Date.now() - t0 };
         }
         return _prevRun(code, lang);
     };

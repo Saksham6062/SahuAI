@@ -31232,23 +31232,36 @@ document.addEventListener('click', function (e) {
     }
 
     async function fetchText(url) {
+        // v64: nine routes, tried in order, with the failure of each one kept so
+        // the trace can say WHY instead of a bare "Load failed".
+        var enc = encodeURIComponent(url);
         var attempts = [
-            { name: 'direct fetch', url: url },
-            { name: 'allorigins.win proxy', url: 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url) },
-            { name: 'corsproxy.io proxy', url: 'https://corsproxy.io/?url=' + encodeURIComponent(url) },
-            { name: 'codetabs.com proxy', url: 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(url) }
+            { name: 'direct', url: url },
+            { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + enc },
+            { name: 'corsproxy.io', url: 'https://corsproxy.io/?url=' + enc },
+            { name: 'codetabs', url: 'https://api.codetabs.com/v1/proxy/?quest=' + enc },
+            { name: 'cors.lol', url: 'https://api.cors.lol/?url=' + enc },
+            { name: 'cors.eu.org', url: 'https://cors.eu.org/' + url },
+            { name: 'jina reader', url: 'https://r.jina.ai/' + url },
+            { name: 'allorigins.json', url: 'https://api.allorigins.win/get?url=' + enc },
+            { name: 'thingproxy', url: 'https://thingproxy.freeboard.io/fetch/' + url }
         ];
-        var err = '';
+        var errs = [];
         for (var i = 0; i < attempts.length; i++) {
             try {
                 var r = await fetchTimeout(attempts[i].url, 15000);
                 if (!r.ok) throw new Error('HTTP ' + r.status);
                 var txt = await r.text();
-                if (!txt) throw new Error('empty body');
+                if (attempts[i].name === 'allorigins.json') {
+                    try { var j = JSON.parse(txt); txt = j && j.contents ? j.contents : ''; } catch (e) { txt = ''; }
+                }
+                if (!txt || txt.length < 40) throw new Error('empty body');
                 return { html: txt.slice(0, MAX_BYTES), via: attempts[i].name };
-            } catch (e) { err = (e && e.message) || e; }
+            } catch (e) {
+                errs.push(attempts[i].name + ': ' + ((e && e.message) || e));
+            }
         }
-        throw new Error('all fetch routes failed (' + err + ')');
+        throw new Error('all fetch routes failed [' + errs.slice(0, 5).join(' | ') + ']');
     }
 
     /* ---- HTML -> readable text (host side, for the sahu-shell applet) -- */
@@ -31970,11 +31983,16 @@ document.addEventListener('click', function (e) {
    ===================================================================== */
 window.SahuBrowse = (function () {
     var S = { url: '', stack: [], links: [], forms: [], title: '', text: '' };
+    // v64: same nine routes as SahuWB - one dead proxy must not stop a read
     var PROXIES = [
         function (u) { return u; },
         function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
         function (u) { return 'https://corsproxy.io/?url=' + encodeURIComponent(u); },
-        function (u) { return 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u); }
+        function (u) { return 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u); },
+        function (u) { return 'https://api.cors.lol/?url=' + encodeURIComponent(u); },
+        function (u) { return 'https://cors.eu.org/' + u; },
+        function (u) { return 'https://r.jina.ai/' + u; },
+        function (u) { return 'https://thingproxy.freeboard.io/fetch/' + u; }
     ];
     var BLOCK = /^(p|div|section|article|header|footer|li|tr|h[1-6]|br|ul|ol|table|blockquote|pre|form)$/i;
 

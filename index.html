@@ -16996,8 +16996,16 @@ function buildSearchLoopPrompt() {
         '  7. BROWSER: / tabact              only when BROWSER CONTROL is ACTIVE\n' +
         'DO NOT REFUSE - these phrases are wrong here and must not appear: "I cannot browse the web", "I do not have a browser", "BROWSER CONTROL is not available", ' +
         '"I cannot take screenshots", "I cannot access that page", "I cannot fill forms". If a tool fails, say what the tool returned and try the next rung.\n' +
-        'CAPTCHA / LOGIN: you cannot solve a CAPTCHA or log in as the user - that is the one real limit. Do the rest first: fetch the page with WEB:, read the form, fill it with sahuweb, ' +
-        'and if a CAPTCHA blocks the result, ask the user to solve it in WEBVIEW: (or their own browser) and continue from there. Never refuse the whole task because of the CAPTCHA.\n' +
+        'CAPTCHA / LOGIN - do the rest first, then work the CAPTCHA:\n' +
+        '  1. fetch and read the page (WEB: or browser --shot) so you know which fields exist;\n' +
+        '  2. capture it: SCREENSHOT: <url> or `browser --shot <url>` - the picture is ATTACHED TO YOUR NEXT TURN, so you actually see it;\n' +
+        '  3. read the characters in that image yourself and put them in the form with a sahuweb block, together with the other fields;\n' +
+        '  4. capture again to confirm it went through. If the characters are unreadable, ask the user for them - do not give up on the task.\n' +
+        '  You cannot type a password you were never given; you can read a picture you were shown.\n' +
+        'LINUX VM - the in-page Linux is a real x86 machine with a headless browser at /bin/browser that bridges through the host page: ' +
+        '`browser <url>` (title + text + links), `browser --dump`, `browser --links`, `browser --shot <url>` (renders and returns the image + text), ' +
+        '`browser --view <url>` (embeds the page live in the chat), `browser --get URL FILE` (raw download). ' +
+        'Use it for loops, for anything you would script, and whenever the host-side fetch is blocked - it is the same engine from the other side.\n' +
         'THE USER\'S OWN DOCUMENTS: when the user gives you their own reference number (admit card, result, bill, application) and asks you to fetch or capture it, that is authorised - ' +
         'do it and show the result. Do not lecture about privacy for a document the user owns and handed you the number for.'
     );

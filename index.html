@@ -16725,7 +16725,7 @@ const SAHU_SKILLS = [
     { id: 'mcp_calc', group: 'general', name: 'MCP: Calculator', icon: 'fa-calculator', color: 'orange', desc: 'MCP tool - an exact math engine the model can call: arithmetic, powers, roots, trig, logs, factorials, constants (pi, e). It computes instead of guessing.' },
     { id: 'agent_swarm', name: 'Agent Swarm', icon: 'fa-users', color: 'violet', desc: 'MCP tool - the model can spawn 2-25 parallel worker agents (NEVER exactly 1; mode-capped: Fast 5 max, Standard/Plan/Study 10 max, Research/Task the full 25) AS MANY TIMES as it wants during a task. v15 SPECIALIST ROLES: each task gets a role - search (multi-category searches in parallel), engines (multi-engine searches in parallel), scraper (mass parallel full-text scraping, no length limit), browser, fetcher, coder (code interpreter + file creation + live preview + TDD + design polish), office (file reader + PDF + decks), media (charts, images, GIFs), skillcreator (create and clone-and-edit skills), writer (humanizer, citations, audit, summarize) - and role-less general workers do exactly what the orchestrating model instructs.' },
     { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next.' },
-    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'BROWSER: <url> - opens the page in the in-page browser (the Web Engine panel: DOMParser text, sandboxed iframe, LinkeDOM, Cheerio) and returns its readable text plus the links on it. Use it to look at a real page, not just its search snippet.' },
+    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'A real browsing stack, no extension required: WEB: <url> reads a page (text + numbered links + forms), sahuweb fills and submits a form, WEBVIEW: embeds the page live in the chat, WEBIMAGES: shows its pictures, SCREENSHOT: captures it, and the terminal can browse too (web / webview / webimg, wget). BROWSER: adds real browser tabs when the extension is installed.' },
     // ---- v15 NO-BACKEND SKILL PACK (23 core skills; deep-research already ships as the Deep Research mode) ----
     { id: 'chart_studio', name: 'Chart Studio', icon: 'fa-chart-simple', color: 'indigo', desc: 'CHART / DIAGRAM / INFOGRAPHIC: the model emits a fenced echarts (JSON option), mermaid or infographic block and it renders as a real interactive card - charts, flowcharts, mind maps, sequence, ER, gantt, KPI infographics - with PNG export.' },
     { id: 'speak', group: 'general', name: 'Speak (TTS)', icon: 'fa-volume-high', color: 'teal', desc: 'SPEAK: [rate=] [lang=] <text> reads any text aloud with the browser built-in speech engine - free, offline, no key. Adds a Speak button to every answer.' },
@@ -16982,16 +16982,35 @@ function buildSearchLoopPrompt() {
         'Supported steps: fill (CSS selector + value), click (selector), press (key, e.g. "Enter"), submit (form selector), scroll (pixels), wait (ms). ' +
         'The block opens the URL in a real tab, performs the steps in order, and returns a per-step report plus the page text afterwards. ' +
         'Use it for search boxes, login forms, filters and any page that needs typing or clicking. Only when BROWSER CONTROL is ACTIVE - on a hosted page say you cannot.\n' +
-        '  * BROWSER CONTROL: NOT AVAILABLE (the page is simply hosted - a plain web page, a home-screen shortcut, or a browser without extension support such as Chrome on iOS). ' +
-        'You cannot open tabs in the user\'s browser. BROWSER then only opens the in-app Web Engine panel and scrapes the page, and SCREENSHOT uses the thum.io service. ' +
-        'Say that plainly once, and suggest installing the extension if they want real tabs.'
+        '  * BROWSER CONTROL: NOT AVAILABLE (hosted page, home-screen shortcut, or a browser without extension support such as Chrome on iOS). ' +
+        'ONLY tabs in the user\'s own browser are missing - browsing is NOT. You still have: WEB:, sahuweb, WEBVIEW:, WEBIMAGES:, SCREENSHOT:, ' +
+        'the terminal browser (web / webview / webimg), wget/curl into the shell filesystem, and the Linux VM. ' +
+        'Do not open an answer with what you lack. Start with the tool that works, then report what it returned.\n' +
+        'TOOL LADDER - walk it top to bottom, stop at the first that answers the question:\n' +
+        '  1. WEB: <url>                     page text, numbered links, form fields\n' +
+        '  2. ```sahuweb {url,form,fill}```  fill + submit the form you just read\n' +
+        '  3. WEBVIEW: <url>                 show the user the page itself, live\n' +
+        '  4. WEBIMAGES: <url>               show the pictures on it\n' +
+        '  5. SCREENSHOT: <url>              capture it as a picture\n' +
+        '  6. terminal: web / webview / webimg / wget   same thing from the shell or the Linux VM\n' +
+        '  7. BROWSER: / tabact              only when BROWSER CONTROL is ACTIVE\n' +
+        'DO NOT REFUSE - these phrases are wrong here and must not appear: "I cannot browse the web", "I do not have a browser", "BROWSER CONTROL is not available", ' +
+        '"I cannot take screenshots", "I cannot access that page", "I cannot fill forms". If a tool fails, say what the tool returned and try the next rung.\n' +
+        'CAPTCHA / LOGIN: you cannot solve a CAPTCHA or log in as the user - that is the one real limit. Do the rest first: fetch the page with WEB:, read the form, fill it with sahuweb, ' +
+        'and if a CAPTCHA blocks the result, ask the user to solve it in WEBVIEW: (or their own browser) and continue from there. Never refuse the whole task because of the CAPTCHA.\n' +
+        'THE USER\'S OWN DOCUMENTS: when the user gives you their own reference number (admit card, result, bill, application) and asks you to fetch or capture it, that is authorised - ' +
+        'do it and show the result. Do not lecture about privacy for a document the user owns and handed you the number for.'
     );
     // the model must know which of the two it is in - decided at runtime
     try {
         var _extOn = (typeof _sahuExtAvailable === 'function') && _sahuExtAvailable();
         lines.push(_extOn
             ? 'BROWSER CONTROL: ACTIVE - you are running inside the browser extension. BROWSER: opens a real tab in the user\'s own browser (any OS, any Chromium browser incl. Orion and Kiwi), reads the rendered page and SCREENSHOT captures that tab. You CAN open pages/tabs in their browser - never say you cannot.'
-            : 'BROWSER CONTROL: NOT AVAILABLE - this is a hosted page, so you cannot open tabs in the user\'s browser. BROWSER: only opens the in-app Web Engine panel and scrapes; if the user wants a real tab, tell them to install the extension.');
+            : 'BROWSING: AVAILABLE NOW - the only thing missing is opening tabs in the user\'s own browser. Everything else works: ' +
+              'WEB: <url> (text + numbered links + forms), a sahuweb block (fill + submit), WEBVIEW: <url> (embed the page live in the chat), ' +
+              'WEBIMAGES: <url> (its pictures), SCREENSHOT: <url> (a capture), and the terminal (web / webview / webimg, wget/curl into the shell FS). ' +
+              'NEVER say "I cannot browse", "I have no browser", "BROWSER CONTROL is not available", "I cannot take a screenshot" or "I cannot open that page" - all of those are FALSE. ' +
+              'Try WEB: first, then the terminal, then SCREENSHOT:/WEBVIEW:, and only then describe a limit.');
     } catch (e) {}
     // ---- v15 NO-BACKEND SKILL PACK directives ----
     if (has('chart_studio')) lines.push('CHARTS / DIAGRAMS / INFOGRAPHICS - to render any chart, diagram or infographic, output ONE fenced block: ```echarts <full ECharts option JSON>``` for charts (bar, line, pie, scatter, radar, heatmap), ```mermaid <mermaid code>``` for diagrams (flowchart, sequence, mind map, gantt, ER, class) or ```infographic {"title":"...","items":[{"label":"...","value":"...","hint":"..."}]} ``` for KPI-style infographic cards. Each renders as a real interactive card with PNG download and an edit button. JSON must be valid (no comments, no trailing commas). Prefer these fenced blocks over matplotlib for anything the user will look at; matplotlib stays for data you must compute yourself.');

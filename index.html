@@ -31239,7 +31239,9 @@ document.addEventListener('click', function (e) {
         // v65: your own Cloudflare Worker is route #1 - fastest, no CORS, no
         // third-party proxy. Set it once (Settings or localStorage 'sahu_cf_proxy').
         var _cf = '';
-        try { _cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || '').trim(); } catch (e) { _cf = ''; }
+        // v66: the app already ships a live Worker (the one the Nvidia audio
+        // call uses) - it is route #1 unless the user sets their own
+        try { _cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/').trim(); } catch (e) { _cf = ''; }
         if (_cf) {
             attempts.push({ name: 'cloudflare worker', url: _cf + (_cf.indexOf('?') === -1 ? '?url=' : '&url=') + enc });
         }
@@ -32000,7 +32002,7 @@ window.sahuSetProxy = function (url) {
     } catch (e) { return ''; }
 };
 window.sahuGetProxy = function () {
-    try { return (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || ''); } catch (e) { return ''; }
+    try { return (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/'); } catch (e) { return ''; }
 };
 
 window.SahuBrowse = (function () {
@@ -32041,7 +32043,7 @@ window.SahuBrowse = (function () {
         // v65b: read the Worker URL on every call - it can be set after load
         var list = [];
         try {
-            var cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || '').trim();
+            var cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/').trim();
             if (cf) list.push({ name: 'cloudflare worker', fn: function (u) { return cf + (cf.indexOf('?') === -1 ? '?url=' : '&url=') + encodeURIComponent(u); } });
         } catch (e) {}
         var named = PROXIES.map(function (fn, i) { return { name: i === 0 ? 'direct' : 'proxy ' + i, fn: fn }; });

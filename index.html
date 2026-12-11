@@ -25787,6 +25787,11 @@ async function agCallModel(agent, text) {
     var p = PROVIDERS[sel.provider] || (state.customProviders || []).find(function (x) { return x.id === sel.provider; });
     if (!p) throw new Error('Provider not found: ' + sel.provider);
     var key = (typeof _lsGet === 'function') ? (_lsGet(p.keyName) || '') : '';
+    // v69: the built-in key is what chat mode falls back to - bot mode was
+    // sending an EMPTY Authorization header, which is why Atlas answered
+    // "HTTP 401" while the same model worked in chat.
+    if (!key && sel.provider === 'nvidia') key = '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';
+    if (!key && sel.provider === 'zai') key = (typeof _lsGet === 'function' ? (_lsGet('sahu_zai_key') || '') : '');
     var headers = { 'Content-Type': 'application/json' };
     if (p.authHeader) headers[p.authHeader] = key;
     else if (key) headers['Authorization'] = 'Bearer ' + key;
@@ -25813,7 +25818,26 @@ async function agCallModel(agent, text) {
         clearTimeout(timer);
     }
     var raw = await res.text();
-    if (!res.ok) throw new Error('HTTP ' + res.status + ' — ' + raw.slice(0, 160));
+    // v69: if the stored key is stale, retry once with the built-in key, like chat does
+    if ((res.status === 401 || res.status === 403) && sel.provider === 'nvidia') {
+        var _bk = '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';
+        if (key !== _bk) {
+            headers['Authorization'] = 'Bearer ' + _bk;
+            try {
+                var c2 = new AbortController();
+                var t2 = setTimeout(function () { c2.abort(); }, 90000);
+                try { res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: c2.signal }); }
+                finally { clearTimeout(t2); }
+                raw = await res.text();
+            } catch (e2) {}
+        }
+    }
+    if (!res.ok) {
+        var _h = (res.status === 401 || res.status === 403)
+            ? ' — the key was rejected. Add your own NVIDIA key in Settings > API Keys (the built-in one is rate-limited or retired).'
+            : '';
+        throw new Error('HTTP ' + res.status + _h + ' ' + raw.slice(0, 140));
+    }
     var j = null;
     try { j = JSON.parse(raw); } catch (e) { throw new Error('Unexpected reply: ' + raw.slice(0, 120)); }
     var out = j && j.choices && j.choices[0] &&

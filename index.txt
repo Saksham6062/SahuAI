@@ -31235,7 +31235,15 @@ document.addEventListener('click', function (e) {
         // v64: nine routes, tried in order, with the failure of each one kept so
         // the trace can say WHY instead of a bare "Load failed".
         var enc = encodeURIComponent(url);
-        var attempts = [
+        var attempts = [];
+        // v65: your own Cloudflare Worker is route #1 - fastest, no CORS, no
+        // third-party proxy. Set it once (Settings or localStorage 'sahu_cf_proxy').
+        var _cf = '';
+        try { _cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || '').trim(); } catch (e) { _cf = ''; }
+        if (_cf) {
+            attempts.push({ name: 'cloudflare worker', url: _cf + (_cf.indexOf('?') === -1 ? '?url=' : '&url=') + enc });
+        }
+        attempts = attempts.concat([
             { name: 'direct', url: url },
             { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + enc },
             { name: 'corsproxy.io', url: 'https://corsproxy.io/?url=' + enc },
@@ -31245,7 +31253,7 @@ document.addEventListener('click', function (e) {
             { name: 'jina reader', url: 'https://r.jina.ai/' + url },
             { name: 'allorigins.json', url: 'https://api.allorigins.win/get?url=' + enc },
             { name: 'thingproxy', url: 'https://thingproxy.freeboard.io/fetch/' + url }
-        ];
+        ]);
         var errs = [];
         for (var i = 0; i < attempts.length; i++) {
             try {
@@ -31981,10 +31989,32 @@ document.addEventListener('click', function (e) {
      - WEB: <url>                     (one-shot directive)
      - ```sahuweb {json}``` block     (load + fill + submit)
    ===================================================================== */
+// v65: set / read the Cloudflare Worker proxy URL from anywhere
+window.sahuSetProxy = function (url) {
+    try {
+        var v = String(url || '').trim();
+        if (v) { localStorage.setItem('sahu_cf_proxy', v); window.SAHU_CF_PROXY = v; }
+        else { localStorage.removeItem('sahu_cf_proxy'); window.SAHU_CF_PROXY = ''; }
+        if (typeof showToast === 'function') showToast(v ? 'Proxy set: ' + v : 'Proxy cleared', 'success');
+        return v;
+    } catch (e) { return ''; }
+};
+window.sahuGetProxy = function () {
+    try { return (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || ''); } catch (e) { return ''; }
+};
+
 window.SahuBrowse = (function () {
     var S = { url: '', stack: [], links: [], forms: [], title: '', text: '' };
     // v64: same nine routes as SahuWB - one dead proxy must not stop a read
-    var PROXIES = [
+    var PROXIES = [];
+    // v65: the Cloudflare Worker goes first here too
+    try {
+        var _cfp = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || '').trim();
+        if (_cfp) {
+            PROXIES.push(function (u) { return _cfp + (_cfp.indexOf('?') === -1 ? '?url=' : '&url=') + encodeURIComponent(u); });
+        }
+    } catch (e) {}
+    PROXIES = PROXIES.concat([
         function (u) { return u; },
         function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
         function (u) { return 'https://corsproxy.io/?url=' + encodeURIComponent(u); },
@@ -31993,7 +32023,7 @@ window.SahuBrowse = (function () {
         function (u) { return 'https://cors.eu.org/' + u; },
         function (u) { return 'https://r.jina.ai/' + u; },
         function (u) { return 'https://thingproxy.freeboard.io/fetch/' + u; }
-    ];
+    ]);
     var BLOCK = /^(p|div|section|article|header|footer|li|tr|h[1-6]|br|ul|ol|table|blockquote|pre|form)$/i;
 
     function abs(href, base) {
@@ -32007,13 +32037,25 @@ window.SahuBrowse = (function () {
         finally { clearTimeout(t); }
     }
 
+    function _routes() {
+        // v65b: read the Worker URL on every call - it can be set after load
+        var list = [];
+        try {
+            var cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || '').trim();
+            if (cf) list.push({ name: 'cloudflare worker', fn: function (u) { return cf + (cf.indexOf('?') === -1 ? '?url=' : '&url=') + encodeURIComponent(u); } });
+        } catch (e) {}
+        var named = PROXIES.map(function (fn, i) { return { name: i === 0 ? 'direct' : 'proxy ' + i, fn: fn }; });
+        return list.concat(named);
+    }
+
     async function get(url) {
-        for (var i = 0; i < PROXIES.length; i++) {
+        var routes = _routes();
+        for (var i = 0; i < routes.length; i++) {
             try {
-                var r = await timedFetch(PROXIES[i](url), { headers: { 'Accept': 'text/html,*/*' } });
+                var r = await timedFetch(routes[i].fn(url), { headers: { 'Accept': 'text/html,*/*' } });
                 if (!r.ok) continue;
                 var body = await r.text();
-                if (body && body.length > 40) return { ok: true, html: body, via: i === 0 ? 'direct' : 'proxy ' + i };
+                if (body && body.length > 40) return { ok: true, html: body, via: routes[i].name };
             } catch (e) { /* next */ }
         }
         return { ok: false, error: 'all fetch routes failed (CORS, offline or the site blocks proxies)' };

@@ -17002,7 +17002,9 @@ function buildSearchLoopPrompt() {
         '  3. read the characters in that image yourself and put them in the form with a sahuweb block, together with the other fields;\n' +
         '  4. capture again to confirm it went through. If the characters are unreadable, ask the user for them - do not give up on the task.\n' +
         '  You cannot type a password you were never given; you can read a picture you were shown.\n' +
-        'LINUX VM - the in-page Linux is a real x86 machine with a headless browser at /bin/browser that bridges through the host page: ' +
+        'LINUX VM - the in-page Linux is a real x86 machine with a headless browser at /bin/browser that bridges through the host page. ' +
+        'Call it with a fenced block (this is the ONLY way it runs - a bare line does nothing):\n```runlinux\nbrowser --shot "https://site/page"\n```\n' +
+        'Commands: ' +
         '`browser <url>` (title + text + links), `browser --dump`, `browser --links`, `browser --shot <url>` (renders and returns the image + text), ' +
         '`browser --view <url>` (embeds the page live in the chat), `browser --get URL FILE` (raw download). ' +
         'Use it for loops, for anything you would script, and whenever the host-side fetch is blocked - it is the same engine from the other side.\n' +
@@ -17602,6 +17604,16 @@ function extractRunnableCode(text) {
         const code = (m[2] || '').replace(/\s+$/, '');
         if (!code.trim()) continue;
         out.push({ lang: extra || (py ? 'python' : 'js'), code: code });
+        if (out.length >= 8) break;
+    }
+    // v63: the model often writes `runlinux: <cmd>` as a LINE instead of a
+    // fenced block. That line used to be ignored, so the VM never ran anything.
+    const lineRe = /(^|\n)[\s>*_`-]*(runlinux|run-linux|runv86|run-v86|linux)[ \t]*:[ \t]*([^\n`]+)/gi;
+    while ((m = lineRe.exec(text || '')) !== null) {
+        const cmd = String(m[3] || '').replace(/^[`*_\s]+|[`*_\s]+$/g, '');
+        if (!cmd) continue;
+        if (out.some(function (o) { return o.lang === 'linux' && o.code === cmd; })) continue;
+        out.push({ lang: 'linux', code: cmd });
         if (out.length >= 8) break;
     }
     return out;
@@ -18565,7 +18577,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
         const _mj = (state.mode === 'bot') ? _sahuMissionJournal() : '';
         try { _sahuRoutineScheduler(); } catch (e) {}
         let convo = _sahuHistoryForModel().concat([{ role: 'user', content: _botProto + _ltMem + _mj + (window.SahuKit ? window.SahuKit.entryPrompt(fullPrompt) : fullPrompt) + buildSearchLoopPrompt() }]);
-        const MAX_TURNS = 10;      // v15: model turns capped at 10 (was 14)
+        const MAX_TURNS = 16;      // v63: a browse -> shot -> fill -> submit -> shot flow needs the room
         const MAX_TOOL_RUNS = 60;  // v15: raised headroom now that per-turn caps are gone
         const skillsOn = (id) => (state.enabledSkills || []).includes(id);
 

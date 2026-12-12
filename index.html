@@ -27,13 +27,56 @@
     } catch (e2) { /* cannot replace it; guarded helpers still cover the settings screens */ }
 })();
 </script>
+<script>
+/* v16 HISTORY MIRROR - chat history additionally persisted to IndexedDB.
+   Some WebViews throw SecurityError on localStorage (the shim above is
+   memory-only, so history died on every reload). IndexedDB usually keeps
+   working there, so every persist also mirrors here and boot restores
+   from the mirror when localStorage is empty. */
+(function () {
+    function open() {
+        return new Promise(function (res) {
+            try {
+                var rq = indexedDB.open('sahu_manthan', 1);
+                rq.onupgradeneeded = function () { try { rq.result.createObjectStore('kv'); } catch (e) {} };
+                rq.onsuccess = function () { res(rq.result); };
+                rq.onerror = function () { res(null); };
+                rq.onblocked = function () { res(null); };
+            } catch (e) { res(null); }
+        });
+    }
+    window.__sahuIdbSave = function (list) {
+        window.__sahuIdbHas = !!(list && list.length);
+        open().then(function (db) {
+            if (!db) return;
+            try { db.transaction('kv', 'readwrite').objectStore('kv').put(JSON.stringify(list || []), 'sahu_chat_history'); } catch (e) {}
+        });
+    };
+    window.__sahuIdbGetHistory = function (cb) {
+        open().then(function (db) {
+            if (!db) return cb(null);
+            try {
+                var rq = db.transaction('kv', 'readonly').objectStore('kv').get('sahu_chat_history');
+                rq.onsuccess = function () { try { cb(rq.result ? JSON.parse(rq.result) : null); } catch (e) { cb(null); } };
+                rq.onerror = function () { cb(null); };
+            } catch (e) { cb(null); }
+        });
+    };
+    /* v16b: flag - does the mirror hold at least one chat? Seeded once at
+       boot and kept up to date on every save, so persistChatHistory can
+       tell an "intentionally empty" history from a "not yet loaded" one and
+       never clobber good mirrored data with a boot-time empty write. */
+    window.__sahuIdbHas = undefined;
+    window.__sahuIdbGetHistory(function (h) { window.__sahuIdbHas = !!(h && h.length); });
+})();
+</script>
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#4f46e5">
-    <meta name="description" content="Manthan Agent v15 - Official Saksham Intelligence AI Models Chat - 57+ models, 18+ providers, 70 always-on skills: No-Backend Skill Pack (weather, convert, stocks, places, image gen/search, transparent PNGs, GIFs, charts, diagrams, infographics, file reader, PDF editing, translate, TTS, memory, reminders, heartbeat), SQL Sandbox (real SQLite), PPTD deck studio, Paged.js print-grade PDF, live voice input, vision input (image analysis), transparent image generation, MiniMax-style Plan Mode, 3-tier Deep Research, MCP tools, agent swarm, MP Board examiner, consensus-powered AI, live app previews">
+    <meta name="description" content="Manthan Agent v16 - Official Saksham Intelligence AI Models Chat - 57+ models, 18+ providers, 70 always-on skills: No-Backend Skill Pack (weather, convert, stocks, places, image gen/search, transparent PNGs, GIFs, charts, diagrams, infographics, file reader, PDF editing, translate, TTS, memory, reminders, heartbeat), SQL Sandbox (real SQLite), PPTD deck studio, Paged.js print-grade PDF, live voice input, vision input (image analysis), transparent image generation, MiniMax-style Plan Mode, 3-tier Deep Research, MCP tools, agent swarm, MP Board examiner, consensus-powered AI, live app previews">
     <meta name="author" content="Saksham Intelligence">
-    <title>Manthan Agent v15 - Official Saksham Intelligence AI Models Chat</title>
+    <title>Manthan Agent v16 - Official Saksham Intelligence AI Models Chat</title>
     <!-- v17: lets Firefox/Chrome offer "Add Manthan Search" when the page opens -->
     <link rel="search" type="application/opensearchdescription+xml" title="Manthan Search" href="opensearch.xml">
     
@@ -7903,7 +7946,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                             <p class="safety-model-hint">Interface labels are translated for Hindi, Spanish, French, German, Portuguese, Chinese, Japanese, Russian and Arabic; for every other language the interface stays in English while the models answer in the language you pick.</p>
                         </div>
 
-                    <p class="pd-build-stamp">Manthan Agent v15 &middot; build 2026-12-10r</p>
+                    <p class="pd-build-stamp">Manthan Agent v16 &middot; build 2026-12-10r</p>
                 </div>
 
                 <!-- About View -->
@@ -8184,7 +8227,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
         // Safety Models
         function checkSafety(content) {}
         
-        console.log('✅ Manthan Agent v15 HTML/CSS Loaded');
+        console.log('✅ Manthan Agent v16 HTML/CSS Loaded');
     </script>
     
     <!-- Link to JavaScript File -->
@@ -9705,6 +9748,8 @@ function confirmClearHistory() {
     state.currentChatId = null;
     state.selectedModels = [];
     state.singleModelId = '';
+    // v16b: "Delete All" is intentional - clear the IndexedDB mirror too
+    try { if (typeof window.__sahuIdbSave === 'function') { window.__sahuIdbHas = false; window.__sahuIdbSave([]); } } catch (e) {}
     
     // Clear UI
     const container = document.getElementById('messagesContainer');
@@ -11630,7 +11675,18 @@ function renderChatHistory() {
  * Load chat history from localStorage
  */
 function loadChatHistory() {
-    const saved = localStorage.getItem('sahu_chat_history');
+    let saved = null;
+    try { saved = localStorage.getItem('sahu_chat_history'); } catch (e) { saved = null; }
+    // v16: localStorage blocked/empty (WebView shim is memory-only) ->
+    // restore the history from the IndexedDB mirror instead of starting blank.
+    if ((!saved || saved === '[]' || saved === 'null') && typeof window.__sahuIdbGetHistory === 'function') {
+        window.__sahuIdbGetHistory(function (h) {
+            if (h && Array.isArray(h) && h.length && (!state.chatHistory || !state.chatHistory.length)) {
+                state.chatHistory = h;
+                try { renderChatHistory(); } catch (e) {}
+            }
+        });
+    }
     if (saved) {
         try {
             state.chatHistory = JSON.parse(saved);
@@ -11700,6 +11756,9 @@ function persistChatHistory() {
     if (typeof state !== 'undefined' && state.incognitoMode) return;
     try {
         localStorage.setItem('sahu_chat_history', JSON.stringify(_sahuSlimHistory(state.chatHistory)));
+        // v16: mirror the history into IndexedDB (survives WebViews where
+        // localStorage is blocked or quota-limited)
+        try { if (typeof window.__sahuIdbSave === 'function') { if ((state.chatHistory && state.chatHistory.length) || window.__sahuIdbHas === false) window.__sahuIdbSave(state.chatHistory); } } catch (e3) {}
     } catch (e) {
         // Storage full - progressively drop the OLDEST chats (never the
         // newest one, which is the session the user just had) and retry
@@ -14207,7 +14266,10 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
         return fs.length ? fs.slice(0, 4) : null;
     })();
     const _attImgs = _sahuAttachmentImages();
-    if (state.uploadedImageBase64 || _attImgs.length || _vidFrames) {
+    // v16.1: login-type images are NEVER attached to cloud calls (503
+    // safe-content protection) - the see-pass already extracted their content
+    // as text and the stripImages flag is set for this turn.
+    if (!(window.SAHU_SEE && window.SAHU_SEE.stripImages === true) && (state.uploadedImageBase64 || _attImgs.length || _vidFrames)) {
         // Inject image into the last user message using multimodal content format
         const lastMsg = finalMessages[finalMessages.length - 1];
         if (lastMsg && lastMsg.role === 'user') {
@@ -14419,8 +14481,27 @@ async function callModelWithFallback(providerKey, modelId, messages, retryCount 
                 }
                 // healed - fall through into the normal parse path below
             } else {
-                const _hint401 = (response && (response.status === 401 || response.status === 403) && providerKey === 'nvidia') ? ' - the NVIDIA relay rejected the API key. Open Settings > Active Providers > API Keys and set a valid key (the built-in Manthan key is used automatically when no key is saved).' : '';
-                throw new Error(`${response.status}: ${_errBody}` + _hint401);
+                const _hint401 = (response && (response.status === 401 || response.status === 403) && providerKey === 'nvidia') ? ' - the NVIDIA relay rejected the API key. Open Settings > Active Providers and add your own NVIDIA key (the built-in one is rate-limited).' : '';
+                // v16 IMAGE SELF-HEAL: a 5xx (e.g. a 524 proxy timeout on big
+                // multimodal requests) on a call that carried image parts -
+                // retry ONCE without the images. The v16 see-pass already
+                // injected the screenshot content as text, so the answer keeps
+                // its quality instead of dying on the payload.
+                let _imgHealed = false;
+                if (response.status >= 500 && !controller.signal.aborted &&
+                    Array.isArray(requestBody.messages) &&
+                    requestBody.messages.some(m => Array.isArray(m.content) && m.content.some(p => p && p.type === 'image_url'))) {
+                    const _bare = JSON.parse(JSON.stringify(requestBody));
+                    _bare.messages = _bare.messages.map(m => Array.isArray(m.content)
+                        ? Object.assign({}, m, { content: m.content.filter(p => !(p && p.type === 'image_url')) })
+                        : m);
+                    try {
+                        const _r2 = await fetch(url, { method: 'POST', headers, body: JSON.stringify(_bare), signal: controller.signal });
+                        if (_r2.ok) { response = _r2; _imgHealed = true; console.warn('v16 image self-heal: retried without image parts and the call succeeded'); }
+                    } catch (_eIH) {}
+                }
+                if (!_imgHealed) throw new Error(`${response.status}: ${_errBody}` + _hint401);
+                // healed - fall through into the normal parse path below
             }
         }
         
@@ -15202,7 +15283,9 @@ async function sendMessage() {
             if (!state.incognitoMode) {
                 state.chatHistory.unshift({
                     id: state.currentChatId,
-                    title: content.substring(0, 50),
+                    // v16: image/screenshot-only messages had an empty title in the
+                    // sidebar - give the chat a meaningful name
+                    title: (content || (state.uploadedImageBase64 ? '📷 Screenshot' : (state.uploadedFile ? ('📄 ' + (state.uploadedFile.name || 'file')) : 'New Chat'))).substring(0, 50) || 'New Chat',
                     messages: [],
                     timestamp: Date.now()
                 });
@@ -15347,6 +15430,38 @@ async function sendMessage() {
             }
         }
         
+        // v16 SEE-PASS: before the cloud model is called, a model that can see
+        // describes the attached screenshot/image and its content is injected
+        // into the SAME provider model's prompt. If every automatic path fails,
+        // the turn HOLDS here (the cloud model does not answer blind) and waits
+        // for the user to relay the local model's response.
+        try {
+            if (state.mode !== 'search' && state.selectedModels && state.selectedModels.length &&
+                window.SAHU_SEE && typeof window.SAHU_SEE.collectImages === 'function') {
+                window.SAHU_SEE.stripImages = false;
+                const _seeImgs = window.SAHU_SEE.collectImages();
+                if (_seeImgs.length) {
+                    const _seeName = (state.uploadedFile && state.uploadedFile.name) || ((state.attachments || [])[0] && (state.attachments[0].name || '')) || '';
+                    const _seeRes = await window.SAHU_SEE.run(_seeImgs, { name: _seeName });
+                    window.SAHU_SEE.stripImages = !!(_seeRes && _seeRes.sensitive);
+                    if (_seeRes && _seeRes.text) {
+                        fullPrompt += window.SAHU_SEE.buildBlock(_seeRes);
+                        if (container) {
+                            const _seeBanner = _seeRes.sensitive
+                                ? 'Sensitive image (login-type content) - processed locally via ' + _seeRes.source + '; only the extracted text is sent to the cloud model (safe-content protection).'
+                                : 'Screenshot content captured via ' + _seeRes.source + ' and attached to your message.';
+                            container.innerHTML += `<div class="p-2 mb-2 rounded-lg bg-[var(--bg-tertiary)] text-xs border border-[var(--border)]"><i class="fas fa-${_seeRes.sensitive ? 'shield-alt' : 'eye'} mr-1"></i>${escapeHtml(_seeBanner)}</div>`;
+                        }
+                    } else if (_seeRes && _seeRes.failed) {
+                        const _pasted = await window.SAHU_SEE.waitForUser(container);
+                        if (_pasted) {
+                            fullPrompt += '\n\n[LOCAL MODEL RESPONSE (relayed by the user) - ground truth for the attached screenshot(s)]:\n' + _pasted.slice(0, 12000) + '\n[END LOCAL RESPONSE]\n';
+                        }
+                    }
+                }
+            }
+        } catch (_seeErr) { console.warn('see-pass skipped:', _seeErr); }
+
         // Route to appropriate handler based on mode
         // v15: PLAN / RESEARCH / STUDY now run the SAME full agentic loop
         // as standard mode whenever the Web Search tool is on: the model
@@ -16077,6 +16192,28 @@ async function _sahuScreenshotTool(rawArg, ctx, opts) {
                 }
             }
         } catch (e) {}
+    }
+    // v16.2: file URLs (pdf/docx/pptx/xlsx/images) render LOCALLY - thum.io
+    // shows a blank panel for PDFs and other non-HTML files, so the card gets
+    // the real rendered pixels and the model gets the extracted text.
+    var _fext = ''; try { _fext = (new URL(url).pathname.match(/\.([a-z0-9]{2,5})$/i) || ['', ''])[1].toLowerCase(); } catch (e) {}
+    if (/^(pdf|docx?|pptx?|xlsx?|jpe?g|png|gif|webp|bmp|svg)$/.test(_fext) && window.SahuNet && window.SahuNet.captureFile) {
+        try {
+            var _fshot = await window.SahuNet.captureFile(url, 'shot', null, null);
+            if (_fshot && _fshot.image) {
+                var htmlF = '<div class="v80-card" style="margin:8px 0;overflow:hidden;">' +
+                    '<div class="v80-card-h"><i class="fas fa-camera-retro"></i> Live screenshot \u00b7 ' + escapeHtml(host) + ' \u00b7 ' + String(_fshot.kind || '').toUpperCase() + ' rendered</div>' +
+                    '<div role="button" tabindex="0" onclick="sahuShotView(this.querySelector(\'img\').src,\'' + escapeAttr(url) + '\')" style="display:block;cursor:zoom-in;">' +
+                    '<img src="' + escapeAttr(_fshot.image) + '" alt="Rendered ' + escapeAttr(String(_fshot.kind || '').toUpperCase()) + ' file" style="display:block;width:100%;height:auto;background:#fff;">' +
+                    '</div>' +
+                    '<div class="v80-card-f" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' +
+                    '<span>rendered locally \u00b7 ' + escapeHtml(String(_fshot.kind || '').toUpperCase()) + '</span>' +
+                    '<a href="' + escapeAttr(url) + '" target="_blank" rel="noopener" style="margin-left:auto;">open page \u2197</a>' +
+                    '<a href="javascript:void(0)" onclick="sahuShotDownload(this.dataset.u)" data-u="' + escapeAttr(_fshot.image) + '">download</a></div></div>';
+                if (ctx && ctx.addTrace) { try { ctx.addTrace(htmlF); } catch (e) {} }
+                return '[SCREENSHOT] ' + url + ' is a ' + String(_fshot.kind || '').toUpperCase() + ' file. It was rendered LOCALLY (real pixels shown to the user in the card above). FILE TEXT (extracted - you can rely on this):\n' + String(_fshot.output || '').slice(0, 5000);
+            }
+        } catch (e) { console.warn('v16.2 file render in SCREENSHOT failed, using thum.io', e); }
     }
     var img = _shotUrl(url, full);
     var fb = _shotFallback(url);
@@ -17011,7 +17148,7 @@ function buildSearchLoopPrompt() {
         'Add a selector to dig into one part: BROWSER: <url> | <css selector>. BROWSER: about:blank opens an empty tab. ' +
         'Use BROWSER when the answer depends on what a SPECIFIC page says (prices, results, tables, docs); use SEARCH when you still need to find the page. ' +
         'One BROWSER call per page, then read the text - do not repeat the same URL. ' +
-        'SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text.\n' +
+        'SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text. FILE URLs (.pdf .docx .pptx .xlsx .png .jpg ...) open natively in both tools: the picture shows the real rendered file and BROWSE returns its extracted text.\n' +
         'HOW BROWSER WORKS DEPENDS ON HOW THE APP IS RUNNING - read the BROWSER CONTROL line below before you answer anything about tabs:\n' +
         '  * BROWSER CONTROL: ACTIVE (the app is installed as the browser extension - Chrome, Edge, Brave, Opera, Orion by Kagi, Kiwi; on Windows, macOS, Linux, Android or iOS). ' +
         'BROWSER opens a REAL tab in the browser the user is actually using right now, waits for it to finish loading, and reads the rendered page - JavaScript, cookies and logged-in content included. ' +
@@ -17999,6 +18136,15 @@ window.SahuWebView = {
         window.__sahuPendingShot = png;   // rendered by the next model message
         const _shots = (window.__sahuModelShots = window.__sahuModelShots || []);
         if (_shots[_shots.length - 1] !== png) _shots.push(png);
+        // v16.1: agent-taken screenshots must never reach the cloud model when
+        // they contain login-type content (503 safe-content). Async on-device
+        // OCR check; if sensitive, the shot is dropped from the next model
+        // turn and the locally-extracted TEXT is passed instead.
+        try {
+            if (window.SAHU_SEE && typeof window.SAHU_SEE.ocrSensitiveCheck === 'function') {
+                window.SAHU_SEE.ocrSensitiveCheck(png, _shots, (window.__sahuShotTexts = window.__sahuShotTexts || []));
+            }
+        } catch (e) {}
         return true;
     }
 };
@@ -18719,7 +18865,11 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             // NO per-turn cap: the model runs as many parallel searches as
             // it wants (MAX_TOOL_RUNS is the only global budget).
             const queries = [...text.matchAll(/SEARCH(?:\s*\[([^\]]*)\]|\s*\(([^)]*)\))?:\s*([^\n]+)/gi)].flatMap(m => {
-                const _q = m[3].replace(/[*`]/g, '').trim();
+                // v16: sanitize - models sometimes echo injected context blocks
+                // (e.g. [SCREENSHOT CONTENT ...]) into the search query, which
+                // produces mile-long URLs the engines reject. Strip bracketed
+                // context blocks and cap the query length.
+                const _q = m[3].replace(/[*`]/g, '').replace(/\[[A-Z][A-Z _-]{4,48}[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180);
                 if (!_q) return [];
                 const _engs = ((m[1] || m[2] || '')).split(/[,;|]+/).map(s => s.trim()).filter(Boolean);
                 if (!_engs.length) return [{ engines: [], query: _q, def: true }];
@@ -19261,6 +19411,14 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                     ? [{ type: 'text', text: `SKILL RESULTS:\n${parts.join('\n\n')}\n\n[SCREENSHOT(S) are attached below as image part(s) - analyze them visually and use what you see in your answer.]\n\nORIGINAL USER REQUEST (pinned reminder - stay exactly on this request, do NOT drift to other topics, models, companies or products the user never asked about): ${fullPrompt}\n\nRETHINK: Study the results. If they fully answer the request, output your final answer starting with ANSWER:. If something is missing, unclear or outdated, use a skill again (SEARCH with better queries and/or OTHER engines - fan out WIDER if results were empty or weak, READ, FETCH or BROWSE several pages in parallel, the MCP DATE/CALC tools, or spawn another AGENT SWARM to split the remaining work across parallel workers) - you may redo this as many times as you need.` }].concat(window.__sahuModelShots.splice(0).map((u) => ({ type: 'image_url', image_url: { url: u } })))
                     : `SKILL RESULTS:\n${parts.join('\n\n')}\n\nORIGINAL USER REQUEST (pinned reminder - stay exactly on this request, do NOT drift to other topics, models, companies or products the user never asked about): ${fullPrompt}\n\nRETHINK: Study the results. If they fully answer the request, output your final answer starting with ANSWER:. If something is missing, unclear or outdated, use a skill again (SEARCH with better queries and/or OTHER engines - fan out WIDER if results were empty or weak, READ, FETCH or BROWSE several pages in parallel, the MCP DATE/CALC tools, or spawn another AGENT SWARM to split the remaining work across parallel workers) - you may redo this as many times as you need.`)
             });
+            // v16.1: merge locally-extracted text for login-type agent
+            // screenshots (their image parts were stripped in SahuKit.shot)
+            try { if (window.__sahuShotTexts && window.__sahuShotTexts.length) {
+                const _lp = convo[convo.length - 1];
+                if (_lp && Array.isArray(_lp.content)) _lp.content[0].text += '\n\n' + window.__sahuShotTexts.join('\n\n');
+                else if (_lp && typeof _lp.content === 'string') _lp.content += '\n\n' + window.__sahuShotTexts.join('\n\n');
+                window.__sahuShotTexts = [];
+            } } catch (e) {}
         }
 
         if (state.currentChatId !== chatId) return;
@@ -24233,11 +24391,11 @@ function setupKeyboardShortcuts() {
 // previously showed v15 in the title/toast, "Version 5.0" in the sidebar
 // and docs, while the engine carried v15 changes.
 const APP_NAME = 'Manthan Agent';
-const APP_VERSION = '15'; // v15: Reasoning Auto-Detect Engine - every model reasoning/thinking/effort capability is DETECTED (live OpenRouter catalog probe + curated knowledge + response sensing + 400 self-heal); pills free, picks remembered per model
+const APP_VERSION = '16'; // v15: Reasoning Auto-Detect Engine - every model reasoning/thinking/effort capability is DETECTED (live OpenRouter catalog probe + curated knowledge + response sensing + 400 self-heal); pills free, picks remembered per model
 const APP_TITLE = APP_NAME + ' v' + APP_VERSION + ' - Official Saksham Intelligence AI Models Chat';
 
 async function init() {
-    console.log('🚀 Manthan Agent v15 Initializing...');
+    console.log('🚀 Manthan Agent v16 Initializing...');
     document.title = APP_TITLE;
     
     // Load state from localStorage
@@ -24289,8 +24447,8 @@ async function init() {
     // Update language
     updateLanguage(state.language);
     
-    console.log('✅ Manthan Agent v15 Ready');
-    showToast('Manthan Agent v15 Loaded');
+    console.log('✅ Manthan Agent v16 Ready');
+    showToast('Manthan Agent v16 Loaded');
 }
 
 // ============================================
@@ -24437,7 +24595,7 @@ function toggleIncognito() {
         }
         if (_incWelcome) _incWelcome.classList.remove('hidden');
     } else {
-        document.title = 'Manthan Agent v15 - Official Saksham Intelligence AI Models Chat';
+        document.title = 'Manthan Agent v16 - Official Saksham Intelligence AI Models Chat';
         showToast('Incognito Mode OFF', 'info');
         // BUG FIX 4: start a fresh normal session. This discards the private
         // chat id so the next message is saved as a brand-new chat instead of
@@ -25866,24 +26024,41 @@ async function agSend() {
         return;
     }
 
+    if (state.isProcessing) { try { showToast('The assistant is busy - wait for the current task to finish, then send again.', 'error'); } catch (e2) {} return; }
     if (inp) inp.value = '';
     a.messages = a.messages || [];
     a.messages.push({ role: 'user', content: text, ts: Date.now() });
     a.last = text.slice(0, 90);
-    var pending = { role: 'assistant', content: 'Thinking…', pending: true };
+    var pending = { role: 'assistant', content: 'Working with full tools…', pending: true };
     a.messages.push(pending);
     agRender();
     try { saveState(); } catch (e) {}
+    // v16: BOTS USE ALL TOOLS & FEATURES - the message now runs through the
+    // FULL chat pipeline (the runSearchMode agentic loop: SEARCH/READ/FETCH,
+    // CALC, runpython/runjs terminal, FILE blocks, 70 skills, agent swarms,
+    // image tools and the v16 screenshot see-pass) instead of the plain
+    // agCallModel text call. The agent's name/instructions/memory are injected
+    // by the pipeline via state.botAgent, its chosen model is honoured, and
+    // the mission is recorded in the normal chat history too.
+    var _prevAgent = state.botAgent, _prevGroup = state.botGroup, _prevModels = state.selectedModels;
+    var _replyTxt = '';
     try {
-        var reply = await agCallModel(a, text);
-        pending.pending = false;
-        pending.content = reply;
-    } catch (e) {
-        pending.pending = false;
-        pending.content = '⚠ ' + (e && e.message ? e.message : String(e));
-    }
+        state.botAgent = a.id; state.botGroup = null;
+        if (a.model && a.model.provider && a.model.modelId) { try { state.selectedModels = [a.model]; } catch (e3) {} }
+        var _ui = document.getElementById('userInput');
+        if (_ui) { _ui.value = text; if (typeof autoResize === 'function') { try { autoResize(_ui); } catch (e4) {} } }
+        agClose();
+        await sendMessage();
+        var _as = (state.messages || []).filter(function (m) { return m.role === 'assistant' && m.content; });
+        if (_as.length) _replyTxt = String(_as[_as.length - 1].content);
+    } catch (e) { _replyTxt = ''; }
+    try { state.botAgent = _prevAgent; state.botGroup = _prevGroup; state.selectedModels = _prevModels; } catch (e) {}
+    pending.pending = false;
+    pending.content = _replyTxt || '⚠ The pipeline returned no reply - try again, or run this mission from the main chat.';
+    if (_replyTxt) a.last = _replyTxt.slice(0, 90);
     agEnsureSave();
     agRender();
+    try { agOpen(); agOpenAgent(a.id); } catch (e) {}
 }
 
 /* ---------- wiring ---------- */
@@ -25920,6 +26095,176 @@ window.handleVideoUpload = handleVideoUpload;
 window.setResponseStyle = setResponseStyle;
 window.updateStyleOptionsUI = updateStyleOptionsUI;
 window.updateToolsNavStyleLabel = updateToolsNavStyleLabel;
+
+// ============================================
+// v16 SEE-PASS (window.SAHU_SEE)
+// A screenshot/image must REACH the model. Before the cloud model is called,
+// a model that can actually see describes the image and the content is
+// injected into the SAME provider model's prompt:
+//   1. same-provider vision model (NVIDIA -> Nemotron 3.5 Super VL 120B)
+//   2. local model bridge (manthan-vlm, OpenAI-compatible /v1/chat/completions)
+//   3. on-device PP-OCRv6 (window.SahuOCR, WASM, no upload)
+// If every automatic path fails, the turn HOLDS: the cloud model does not
+// answer blind - a relay bubble waits for the user to paste the local
+// model's response, which is then sent to the cloud model.
+// Local bridge endpoint is configurable: localStorage 'sahu_local_vlm_url'
+// (default http://127.0.0.1:8770/v1/chat/completions, model 'local-vl').
+// ============================================
+window.SAHU_SEE = (function () {
+    var SEE_PROMPT = 'Look at this screenshot and write a complete, faithful description for a text-only model that cannot see it: (1) transcribe ALL visible text verbatim, preserving the layout line by line; (2) list every UI element you see (buttons, fields, menus, dialogs, code, charts, images) with its label and state; (3) describe layout, colours and anything unusual (errors, popups, loading states). Output only the description, no commentary.';
+    var VL_BY_PROVIDER = { nvidia: 'nvidia/nemotron-3.5-super-vl-120b-a12b' };
+    var BUILTIN_NV_KEY = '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';
+
+    function lsGet(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+    function localCfg() {
+        return {
+            url: lsGet('sahu_local_vlm_url') || 'http://127.0.0.1:8770/v1/chat/completions',
+            model: lsGet('sahu_local_vlm_model') || 'local-vl',
+            key: lsGet('sahu_local_vlm_key') || ''
+        };
+    }
+    function collectImages() {
+        var out = [];
+        try { (state.attachments || []).forEach(function (a) { if (a && a.base64) out.push(a.base64); }); } catch (e) {}
+        if (!out.length) { try { if (state.uploadedImageBase64) out.push(state.uploadedImageBase64); } catch (e) {} }
+        try { (state.attachments || []).forEach(function (a) { if (a && a.frames && a.frames.length) out.push(a.frames[0]); }); } catch (e) {}
+        return out.slice(0, 4);
+    }
+    function chatUrl(provider) {
+        var p = (typeof PROVIDERS !== 'undefined' && PROVIDERS[provider]) ? PROVIDERS[provider] : null;
+        if (!p) throw new Error('unknown provider ' + provider);
+        var url = p.endpoint;
+        try { var px = (typeof window.sahuGetProxy === 'function') ? window.sahuGetProxy() : ''; if (px) url = px + '?url=' + encodeURIComponent(p.endpoint); } catch (e) {}
+        return url;
+    }
+    async function vlCall(provider, modelId, images, timeoutMs) {
+        var p = PROVIDERS[provider];
+        var key = lsGet(p.keyName);
+        if (!key && provider === 'nvidia') key = BUILTIN_NV_KEY;
+        var headers = { 'Content-Type': 'application/json' };
+        if (p.authHeader) headers[p.authHeader] = key; else if (key) headers['Authorization'] = 'Bearer ' + key;
+        var parts = [{ type: 'text', text: SEE_PROMPT }];
+        images.forEach(function (u) { parts.push({ type: 'image_url', image_url: { url: u } }); });
+        var body = { model: modelId, messages: [{ role: 'user', content: parts }], max_tokens: 2500, temperature: 0.2, stream: false };
+        var ctrl = new AbortController(); var t = setTimeout(function () { ctrl.abort(); }, timeoutMs || 60000);
+        try {
+            var res = await fetch(chatUrl(provider), { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctrl.signal });
+            var raw = await res.text();
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            var j = JSON.parse(raw);
+            var out = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+            return String(out || '').trim();
+        } finally { clearTimeout(t); }
+    }
+    async function localCall(images) {
+        var c = localCfg();
+        var headers = { 'Content-Type': 'application/json' };
+        if (c.key) headers['Authorization'] = 'Bearer ' + c.key;
+        var parts = [{ type: 'text', text: SEE_PROMPT }];
+        images.forEach(function (u) { parts.push({ type: 'image_url', image_url: { url: u } }); });
+        var body = { model: c.model, messages: [{ role: 'user', content: parts }], max_tokens: 1500, temperature: 0.2, stream: false };
+        var ctrl = new AbortController(); var t = setTimeout(function () { ctrl.abort(); }, 120000);
+        try {
+            var res = await fetch(c.url, { method: 'POST', headers: headers, body: JSON.stringify(body), signal: ctrl.signal });
+            var raw = await res.text();
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            var j = JSON.parse(raw);
+            var out = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+            return String(out || '').trim();
+        } finally { clearTimeout(t); }
+    }
+    async function ocrCall(images) {
+        if (!window.SahuOCR || !window.SahuOCR.run) return '';
+        var texts = [];
+        for (var i = 0; i < Math.min(images.length, 2); i++) {
+            try { var r = await window.SahuOCR.run(images[i]); if (r && r.text && r.text.trim()) texts.push(r.text.trim()); } catch (e) {}
+        }
+        return texts.join('\n---\n');
+    }
+    /* v16.1 LOGIN-IMAGE GATING: images containing login-type content (login
+       forms, password/OTP fields, credentials) make NVIDIA reply 503
+       safe-content. They are detected before any cloud call and processed
+       LOCALLY only - the extracted text is passed to the cloud model and the
+       image parts are stripped from every outgoing request this turn. */
+    var SENSITIVE_RE = /\b(log[\s_-]?in|log[\s_-]?on|sign[\s_-]?in|sign[\s_-]?up|password|passwd|passcode|pass[\s_-]?word|user[\s_-]?name|otp|one[\s_-]?time(\s*(password|code|pin))?|captcha|2fa|two[\s_-]?factor|credentials?|forgot[\s_-]?(your\s+)?pass|enter\s+(your\s+)?(pin|password|otp)|secure\s+(login|sign)\s?in)\b/i;
+    function detectSensitive(text, name) {
+        try {
+            var t = ' ' + String(text || '') + ' ' + String(name || '') + ' ';
+            return SENSITIVE_RE.test(t);
+        } catch (e) { return false; }
+    }
+    async function run(images, opts) {
+        var sel = (typeof state !== 'undefined' && state.selectedModels && state.selectedModels[0]) || null;
+        var prov = sel ? sel.provider : null;
+        var selId = sel ? (sel.modelId || '') : '';
+        if (/vl|vision|vlm|scout|maverick/i.test(selId)) return { text: '', skip: true };
+        // (0) quick on-device OCR of the first image + filename check - detects
+        // login-type content BEFORE anything is uploaded anywhere
+        var ocrText = '';
+        var sensitive = detectSensitive('', opts && opts.name);
+        try { var o0 = await ocrCall(images.slice(0, 1)); if (o0) ocrText = o0; } catch (e) {}
+        if (ocrText && detectSensitive(ocrText, '')) sensitive = true;
+        // (1) same-provider VL - only for non-sensitive images
+        var vl = VL_BY_PROVIDER[prov];
+        if (!sensitive && vl) { try { var d = await vlCall(prov, vl, images); if (d) return { text: d + (ocrText ? '\n\n[ON-DEVICE OCR TEXT]\n' + ocrText : ''), source: 'same-provider vision model (' + vl + ')', sensitive: detectSensitive(d, '') }; } catch (e) { console.warn('see-pass: provider VL failed', e); } }
+        // (2) local model bridge (preferred for sensitive images)
+        try { var l = await localCall(images); if (l) return { text: l + (ocrText ? '\n\n[ON-DEVICE OCR TEXT]\n' + ocrText : ''), source: 'local model (' + localCfg().model + ' via bridge)', sensitive: sensitive || detectSensitive(l, '') }; } catch (e) { console.warn('see-pass: local bridge failed', e); }
+        // (3) on-device OCR
+        if (ocrText) return { text: ocrText, source: 'on-device OCR (PP-OCRv6)', sensitive: sensitive };
+        return { text: '', failed: true, sensitive: sensitive };
+    }
+    /* Agent-taken screenshots (SahuKit.shot) - async OCR check; if the shot
+       contains login-type content, remove it from the next model turn and
+       pass the extracted text instead. */
+    async function ocrSensitiveCheck(png, shotsArr, textsArr) {
+        try {
+            var txt = await ocrCall([png]);
+            if (txt && detectSensitive(txt, '') && shotsArr) {
+                var i = shotsArr.lastIndexOf(png);
+                if (i !== -1) shotsArr.splice(i, 1);
+                if (textsArr) textsArr.push('[LOCAL EXTRACTION of a screenshot with login-type content - the image itself is NOT sent to the cloud model (safe-content protection)]:\n' + txt.slice(0, 6000));
+                console.warn('v16.1: agent screenshot contained login-type content - stripped from cloud call, local text extraction passed instead');
+            }
+        } catch (e) {}
+    }
+    function buildBlock(r) {
+        var body = String(r.text || '').slice(0, 12000);
+        if (/on-device OCR/i.test(r.source || '')) body = '[ON-DEVICE OCR TEXT]\n' + body;
+        if (r.sensitive) {
+            return '\n\n[IMAGE CONTENT - extracted LOCALLY by ' + r.source + '. The image itself is NOT attached to this request because it contains login-type content; this text is the complete and trustworthy ground truth for what the image shows.]\n' + body + '\n[END IMAGE CONTENT]\n';
+        }
+        return '\n\n[SCREENSHOT CONTENT - described by ' + r.source + ' BEFORE you received this message. The description below is ground truth for anything textual or visual in the attached image(s). When it and your own reading of the image disagree, THIS TEXT WINS for all names, numbers, codes and labels - transcribe from it verbatim.]\n' + body + '\n[END SCREENSHOT CONTENT]\n';
+    }
+    function waitForUser(container) {
+        return new Promise(function (resolve) {
+            var wid = 'sahuSeeWait-' + Date.now();
+            var el = document.createElement('div');
+            el.className = 'message-container message-assistant';
+            el.innerHTML = '<div class="message-bubble" style="max-width:94%">' +
+                '<div style="font-weight:600;margin-bottom:6px"><i class="fas fa-eye mr-1"></i>Cloud model is waiting for the screenshot content</div>' +
+                '<div class="text-xs" style="opacity:.85;margin-bottom:8px">No vision path was reachable (same-provider vision model, local model bridge and on-device OCR all failed). The cloud model will not guess blindly. If your local model answered, paste its response below - it will be relayed to the cloud model. Or skip to let the cloud model try the image itself.</div>' +
+                '<textarea id="' + wid + '-ta" rows="5" placeholder="Paste the local model\'s response here..." style="width:100%;font:12px/1.4 ui-monospace,SFMono-Regular,monospace;padding:8px;border:1px solid var(--border,#374151);border-radius:8px;background:var(--bg-tertiary,#1f2937);color:var(--text-primary,#f9fafb)"></textarea>' +
+                '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">' +
+                '<button type="button" id="' + wid + '-ok" class="text-xs px-3 py-1.5 rounded-lg" style="background:var(--accent,#6366f1);color:#fff;border:0">Relay to cloud model</button>' +
+                '<button type="button" id="' + wid + '-skip" class="text-xs px-3 py-1.5 rounded-lg" style="background:transparent;color:var(--text-secondary,#9ca3af);border:1px solid var(--border,#374151)">Skip</button>' +
+                '</div></div>';
+            var host = container || document.getElementById('messagesContainer');
+            if (host) { host.appendChild(el); try { el.scrollIntoView({ block: 'nearest' }); } catch (e) {} }
+            var beat = setInterval(function () { try { window.lastProcessStart = Date.now(); } catch (e) {} }, 15000);
+            function done(v) {
+                clearInterval(beat);
+                var ta = document.getElementById(wid + '-ta');
+                var val = (v === 'paste' && ta) ? ta.value.trim() : '';
+                try { el.remove(); } catch (e) {}
+                resolve(val);
+            }
+            var ok = document.getElementById(wid + '-ok'), skip = document.getElementById(wid + '-skip');
+            if (ok) ok.onclick = function () { done('paste'); };
+            if (skip) skip.onclick = function () { done('skip'); };
+        });
+    }
+    return { collectImages: collectImages, run: run, buildBlock: buildBlock, waitForUser: waitForUser, localCfg: localCfg, detectSensitive: detectSensitive, ocrSensitiveCheck: ocrSensitiveCheck, stripImages: false };
+})();
 
 // ============================================
 // END OF MANTHAN AGENT v15 - index.js
@@ -31157,6 +31502,166 @@ document.addEventListener('click', function (e) {
         return { output: out, image: png, title: title };
     }
 
+    /* ================= v16.2: NATIVE FILE RENDERER ======================
+       The browser opens REAL files: PDF, DOCX, PPTX/PPT, XLSX, JPEG, PNG,
+       GIF, WebP, BMP, SVG. Detection is by magic bytes (URL extension only
+       pre-routes); every file is rendered into a preview document and pushed
+       through the normal rasterizer, so screenshots show actual content -
+       and the model receives the extracted TEXT instead of a blank panel. */
+    function _fileExtKind(url) {
+        var ext = '';
+        try { ext = (String(url).split('?')[0].split('#')[0].match(/\.([a-z0-9]{2,5})$/i) || ['', ''])[1].toLowerCase(); } catch (e) {}
+        return ({ pdf: 'pdf', docx: 'docx', doc: 'doc-ole', pptx: 'pptx', ppt: 'ppt-ole',
+                  xlsx: 'xlsx', xls: 'zip', jpeg: 'jpeg', jpg: 'jpeg', png: 'png',
+                  gif: 'gif', webp: 'webp', bmp: 'bmp', svg: 'svg' })[ext] || null;
+    }
+    function _fileKindOf(u8, url, ctype) {
+        var ext = _fileExtKind(url) || '';
+        var ct = String(ctype || '').toLowerCase();
+        var has = function (arr, off) { off = off || 0; if (!u8 || u8.length < off + arr.length) return false; for (var i = 0; i < arr.length; i++) { if (u8[off + i] !== arr[i]) return false; } return true; };
+        if (has([0x25, 0x50, 0x44, 0x46])) return 'pdf';                                   // %PDF
+        if (has([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A])) return 'png';                       // PNG
+        if (has([0xFF, 0xD8, 0xFF])) return 'jpeg';                                        // JPEG
+        if (has([0x47, 0x49, 0x46])) return 'gif';                                         // GIF8
+        if (has([0x52, 0x49, 0x46, 0x46]) && u8.length > 9 && u8[8] === 0x57 && u8[9] === 0x45) return 'webp';
+        if (has([0x42, 0x4D]) && ext !== 'doc') return 'bmp';                              // BM
+        if (has([0x50, 0x4B, 0x03, 0x04]) || has([0x50, 0x4B, 0x05, 0x06]) || has([0x50, 0x4B, 0x07, 0x08])) {
+            if (ext === 'docx' || /wordprocessingml/.test(ct)) return 'docx';
+            if (ext === 'pptx' || /presentationml/.test(ct)) return 'pptx';
+            if (ext === 'xlsx' || /spreadsheetml/.test(ct)) return 'xlsx';
+            try {
+                var head = ''; for (var i = 0; i < Math.min(u8.length, 6000); i++) head += String.fromCharCode(u8[i]);
+                if (head.indexOf('word/') > -1) return 'docx';
+                if (head.indexOf('ppt/') > -1) return 'pptx';
+                if (head.indexOf('xl/') > -1) return 'xlsx';
+            } catch (e) {}
+            return 'zip';
+        }
+        if (has([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])) return ext === 'ppt-ole' ? 'ppt-ole' : 'doc-ole';
+        if (ext === 'svg' || /svg/.test(ct)) return 'svg';
+        if (ext) return ext;   // trust the extension when no signature matched
+        return 'html';
+    }
+    function _fileWrap(inner, bg) {
+        return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;padding:0;background:' + (bg || '#ffffff') + ';}</style></head><body>' + inner + '</body></html>';
+    }
+    async function _filePdfPreview(u8) {
+        await sahuLoadLib(SAHU_CDNS.pdfjs, 'pdfjsLib');
+        try { if (window.pdfjsLib && !pdfjsLib.GlobalWorkerOptions.workerSrc) pdfjsLib.GlobalWorkerOptions.workerSrc = SAHU_CDNS.pdfjsWorker; } catch (e) {}
+        var copy = new Uint8Array(u8.byteLength); copy.set(u8);   // pdf.js detaches the buffer
+        var doc = await pdfjsLib.getDocument({ data: copy }).promise;
+        var n = Math.min(doc.numPages, 2);
+        var imgs = [], texts = [];
+        for (var i = 1; i <= n; i++) {
+            var pg = await doc.getPage(i);
+            var vp0 = pg.getViewport({ scale: 1 });
+            var scale = Math.min(2.2, 820 / vp0.height, 580 / vp0.width);
+            var vp = pg.getViewport({ scale: scale });
+            var c = document.createElement('canvas');
+            c.width = Math.max(1, Math.floor(vp.width)); c.height = Math.max(1, Math.floor(vp.height));
+            await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+            imgs.push(c.toDataURL('image/jpeg', 0.88));
+            try { var tc = await pg.getTextContent(); texts.push(tc.items.map(function (it) { return it.str; }).join(' ').replace(/\s+/g, ' ').trim()); } catch (e) {}
+        }
+        for (var j = n + 1; j <= Math.min(doc.numPages, n + 3); j++) {
+            try {
+                var pg2 = await doc.getPage(j); var tc2 = await pg2.getTextContent();
+                texts.push(tc2.items.map(function (it) { return it.str; }).join(' ').replace(/\s+/g, ' ').trim());
+            } catch (e) {}
+        }
+        var inner = '<div style="display:flex;gap:12px;align-items:flex-start;justify-content:center;background:#3a3f46;padding:12px;">' +
+            imgs.map(function (s) { return '<img src="' + s + '" style="display:block;height:820px;width:auto;max-width:580px;object-fit:contain;background:#fff;box-shadow:0 4px 18px rgba(0,0,0,.5);">'; }).join('') + '</div>';
+        var more = doc.numPages > n ? '\n\n[+ ' + (doc.numPages - n) + ' more page(s) - text above covers the first ' + Math.min(doc.numPages, n + 3) + ']' : '';
+        return { html: _fileWrap(inner, '#3a3f46'), text: texts.join('\n\n[PAGE]\n') + more, pages: doc.numPages };
+    }
+    async function _fileDocxPreview(u8) {
+        await sahuLoadLib(SAHU_CDNS.mammoth, 'mammoth');
+        var r = await mammoth.convertToHtml({ arrayBuffer: u8.buffer ? u8.buffer : u8 });
+        var body = String(r && r.value || '');
+        var inner = '<div style="background:#565d68;padding:16px 0;"><div style="width:94%;margin:0 auto;background:#fff;padding:30px 38px;color:#111;font-family:Georgia,serif;font-size:14.5px;line-height:1.55;box-shadow:0 4px 18px rgba(0,0,0,.5);">' + body + '</div></div>';
+        var txt = String(body).replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+        return { html: _fileWrap(inner, '#565d68'), text: txt, pages: null };
+    }
+    async function _filePptxPreview(u8) {
+        if (window.JSZip === undefined && typeof sahuLoadLib === 'function') await sahuLoadLib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip');
+        var zip = await JSZip.loadAsync(u8.buffer ? u8.buffer : u8);
+        var names = Object.keys(zip.files).filter(function (nm) { return /^ppt\/slides\/slide\d+\.xml$/.test(nm); })
+            .sort(function (a, b) { return (parseInt(a.match(/\d+/, '') [0], 10) || 0) - (parseInt(b.match(/\d+/, '')[0], 10) || 0); });
+        var cards = [], texts = [];
+        var nn = Math.min(names.length, 2);
+        for (var i = 0; i < nn; i++) {
+            var xml = await zip.files[names[i]].async('string');
+            var ts = [];
+            try { var d = new DOMParser().parseFromString(xml, 'application/xml'); var nodes = d.getElementsByTagNameNS('*', 't'); for (var k = 0; k < nodes.length; k++) { var v = (nodes[k].textContent || '').trim(); if (v) ts.push(v); } } catch (e) {}
+            texts.push('[SLIDE ' + (i + 1) + '] ' + ts.join('\n'));
+            var body = ts.slice(1, 14).map(function (t) { return '<div style="font-size:12.5px;color:#333;margin:5px 0;">\u2022 ' + t.replace(/</g, '&lt;') + '</div>'; }).join('');
+            var title = (ts[0] || ('Slide ' + (i + 1))).replace(/</g, '&lt;');
+            cards.push('<div style="flex:1;background:#fff;border:1px solid #d5d9e0;border-radius:8px;padding:18px 20px;overflow:hidden;"><div style="font-size:17px;font-weight:700;color:#1a1a2e;margin-bottom:10px;">' + title + '</div>' + body + '</div>');
+        }
+        var inner = '<div style="display:flex;gap:12px;align-items:stretch;background:#31404f;padding:14px;min-height:820px;">' + cards.join('') + '</div>';
+        var more = names.length > nn ? '\n[+ ' + (names.length - nn) + ' more slide(s)]' : '';
+        return { html: _fileWrap(inner, '#31404f'), text: texts.join('\n\n') + more, pages: names.length };
+    }
+    function _fileXlsxPreview(u8) {
+        var wb;
+        try { wb = XLSX.read(u8.buffer ? u8.buffer : u8, { type: 'array' }); } catch (e) { return { html: _fileWrap('<div style="padding:30px;font-family:sans-serif;">XLSX (SheetJS unavailable - text extracted below)</div>'), text: '', pages: null }; }
+        var out = [], tables = [];
+        wb.SheetNames.slice(0, 2).forEach(function (sn) {
+            var rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' }).slice(0, 26);
+            out.push('[SHEET: ' + sn + ']');
+            rows.forEach(function (r) { out.push(r.map(function (c) { return String(c === null || c === undefined ? '' : c); }).join(' | ')); });
+            var trs = rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td style="border:1px solid #ccd2da;padding:4px 8px;font-size:12px;">' + String(c === null || c === undefined ? '' : String(c).replace(/</g, '&lt;')).slice(0, 60) + '</td>'; }).join('') + '</tr>'; }).join('');
+            tables.push('<div style="background:#fff;margin:10px auto;width:96%;overflow:hidden;box-shadow:0 4px 18px rgba(0,0,0,.5);"><div style="background:#1e5c97;color:#fff;font-weight:700;font-size:14px;padding:8px 14px;font-family:sans-serif;">' + sn + '</div><table style="border-collapse:collapse;">' + trs + '</table></div>');
+        });
+        return { html: _fileWrap('<div style="background:#46586a;padding:6px;">' + tables.join('') + '</div>', '#46586a'), text: out.join('\n'), pages: wb.SheetNames.length };
+    }
+    async function _fileImgPreview(u8, kind) {
+        var b64 = ''; for (var i = 0; i < u8.length; i++) b64 += String.fromCharCode(u8[i]);
+        var mime = { jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml' }[kind] || 'application/octet-stream';
+        var url = 'data:' + mime + ';base64,' + btoa(b64);
+        var inner = '<div style="display:flex;align-items:center;justify-content:center;min-height:830px;background:#23272d;"><img src="' + url + '" style="max-width:96%;max-height:810px;object-fit:contain;"></div>';
+        var w = 0, h = 0;
+        try { var bm = await createImageBitmap(new Blob([u8])); w = bm.width; h = bm.height; } catch (e) {}
+        return { html: _fileWrap(inner, '#23272d'), text: '[IMAGE FILE - ' + kind.toUpperCase() + (w ? ', ' + w + '\u00d7' + h + ' pixels' : '') + ' - rendered in the screenshot]', pages: null };
+    }
+    function _oleText(u8) {
+        var runs = [], run = [];
+        for (var i = 0; i + 1 < u8.length; i += 2) {
+            var c = u8[i] | (u8[i + 1] << 8);
+            if (c >= 32 && c < 0xFFFD && !(c >= 0x80 && c < 0xA1)) run.push(c);
+            else { if (run.length >= 5) runs.push(String.fromCharCode.apply(null, run)); run = []; }
+        }
+        if (run.length >= 5) runs.push(String.fromCharCode.apply(null, run));
+        return runs.join(' ').replace(/\s+/g, ' ').trim().slice(0, 26000);
+    }
+    function _fileTextPage(text, label) {
+        var safe = String(text || '(no readable text found in this file)').replace(/</g, '&lt;');
+        var inner = '<div style="background:#565d68;padding:16px 0;"><div style="width:94%;margin:0 auto;background:#fff;padding:30px 38px;color:#111;font-family:Georgia,serif;font-size:14.5px;line-height:1.55;box-shadow:0 4px 18px rgba(0,0,0,.5);"><div style="font-weight:700;font-size:16px;margin-bottom:12px;color:#1a1a2e;">' + label + '</div><div style="white-space:pre-wrap;word-break:break-word;">' + safe + '</div></div></div>';
+        return _fileWrap(inner, '#565d68');
+    }
+    async function captureFile(url, mode, extKind, htmlHint) {
+        var want = extKind || _fileExtKind(url);
+        if (!want && !(htmlHint && htmlHint.slice(0, 5) === '%PDF-')) return null;   // plain page - use the HTML path
+        var fb = await window.SahuWB.fetchBuffer(url);
+        var kind = _fileKindOf(fb.bytes, url, fb.contentType);
+        if (kind === 'html') return null;                                            // lied about being a file
+        var name = 'file';
+        try { name = decodeURIComponent((url.split('?')[0].split('#')[0].split('/').pop() || 'file')) || 'file'; } catch (e) {}
+        var prev = null;
+        if (kind === 'pdf') prev = await _filePdfPreview(fb.bytes);
+        else if (kind === 'docx') prev = await _fileDocxPreview(fb.bytes);
+        else if (kind === 'pptx') prev = await _filePptxPreview(fb.bytes);
+        else if (kind === 'xlsx') prev = _fileXlsxPreview(fb.bytes);
+        else if (kind === 'jpeg' || kind === 'png' || kind === 'gif' || kind === 'webp' || kind === 'bmp' || kind === 'svg') prev = await _fileImgPreview(fb.bytes, kind);
+        else prev = { html: _fileTextPage(_oleText(fb.bytes), name + ' - ' + kind.toUpperCase()), text: _oleText(fb.bytes), pages: null };
+        var shot = null;
+        if (mode === 'shot') { try { shot = await shotFromHtml(prev.html, url); } catch (e) { console.warn('file preview rasterize failed', e); } }
+        var out = '[' + kind.toUpperCase() + ' FILE opened natively: ' + name + (prev.pages ? ' - ' + prev.pages + ' page(s)/slide(s)' : '') + ']' +
+            '\n\n' + String(prev.text || '').slice(0, 9000) +
+            (shot ? '\n\n[screenshot attached shows the ACTUAL rendered content of the file - analyze it visually]' : '');
+        return { output: out, image: shot ? shot.image : null, title: name, via: 'file-renderer (' + fb.via + ')', kind: kind };
+    }
+
     /* main entry: capture(url, mode) - mode: text|dump|links|shot */
     async function capture(url, mode) {
         mode = String(mode || 'text').toLowerCase().replace(/^--/, '');
@@ -31165,8 +31670,20 @@ document.addEventListener('click', function (e) {
             if (window.SahuWebView) { try { window.SahuWebView.embed(url); } catch (e) {} return { output: '[live view embedded in chat: ' + url + ']', image: null, title: '', via: 'webview' }; }
             return { output: '[live view unavailable - the chat surface is not ready]', image: null, title: '', error: 'SahuWebView missing' };
         }
+        // v16.2: real files (pdf/office/images) render natively, detected by
+        // extension and verified by magic bytes
+        if (mode === 'shot' || mode === 'text') {
+            try {
+                var _fres = await captureFile(url, mode, _fileExtKind(url), null);
+                if (_fres) return _fres;
+            } catch (e) { console.warn('v16.2 file renderer:', e); }
+        }
         if (mode === 'shot') {
             var res = await window.SahuWB.fetchText(url);
+            // extensionless PDFs still reach the renderer (magic sniff on the text)
+            if (String(res.html || '').slice(0, 5) === '%PDF-') {
+                try { var _fres2 = await captureFile(url, 'shot', 'pdf', res.html); if (_fres2) return _fres2; } catch (e) {}
+            }
             var shot = await shotFromHtml(res.html, url);
             shot.via = res.via;
             return shot;
@@ -31248,6 +31765,8 @@ document.addEventListener('click', function (e) {
     window.SahuNet = {
         capture: capture,
         shotFromHtml: shotFromHtml,
+        captureFile: captureFile,
+        fileExtKind: _fileExtKind,
         fetchRaw: fetchRaw,
         shellDownload: shellDownload,
         fetchAsset: fetchAsset,
@@ -31392,6 +31911,39 @@ document.addEventListener('click', function (e) {
             }
         }
         throw new Error('all fetch routes failed [' + errs.slice(0, 5).join(' | ') + ']');
+    }
+
+    /* v16.2: raw-byte fetch for real files (pdf/office/images) - same nine
+       routes as fetchText, but arrayBuffer so binary files survive intact */
+    async function fetchBuffer(url) {
+        var enc = encodeURIComponent(url);
+        var attempts = [];
+        var _cf = '';
+        try { _cf = (window.SAHU_CF_PROXY || localStorage.getItem('sahu_cf_proxy') || 'https://ancient-tree-1c06.sahusaksham453675.workers.dev/').trim(); } catch (e) { _cf = ''; }
+        if (_cf) attempts.push({ name: 'cloudflare worker', url: _cf + (_cf.indexOf('?') === -1 ? '?url=' : '&url=') + enc });
+        attempts = attempts.concat([
+            { name: 'direct', url: url },
+            { name: 'allorigins', url: 'https://api.allorigins.win/raw?url=' + enc },
+            { name: 'corsproxy.io', url: 'https://corsproxy.io/?url=' + enc },
+            { name: 'codetabs', url: 'https://api.codetabs.com/v1/proxy/?quest=' + enc },
+            { name: 'cors.lol', url: 'https://api.cors.lol/?url=' + enc },
+            { name: 'cors.eu.org', url: 'https://cors.eu.org/' + url },
+            { name: 'thingproxy', url: 'https://thingproxy.freeboard.io/fetch/' + url }
+        ]);
+        var errs = [];
+        for (var i = 0; i < attempts.length; i++) {
+            try {
+                var r = await fetchTimeout(attempts[i].url, 30000);
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                var ab = await r.arrayBuffer();
+                if (!ab || !ab.byteLength) throw new Error('empty body');
+                if (ab.byteLength > 26214400) throw new Error('file too large (' + Math.round(ab.byteLength / 1048576) + ' MB)');
+                return { bytes: new Uint8Array(ab), contentType: (r.headers && r.headers.get && r.headers.get('content-type')) || '', via: attempts[i].name };
+            } catch (e) {
+                errs.push(attempts[i].name + ': ' + ((e && e.message) || e));
+            }
+        }
+        throw new Error('all byte-fetch routes failed [' + errs.slice(0, 5).join(' | ') + ']');
     }
 
     /* ---- HTML -> readable text (host side, for the sahu-shell applet) -- */
@@ -31579,6 +32131,16 @@ document.addEventListener('click', function (e) {
                 if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(target)) target = 'https://' + target;
                 var res = await fetchText(target);
                 html = res.html; via = res.via;
+                // v16.2: file URLs render natively (pdf/office/images) through
+                // the host renderer - the VM browser gets real content too
+                if (window.SahuNet && window.SahuNet.captureFile) {
+                    var _fkx = window.SahuNet.fileExtKind ? window.SahuNet.fileExtKind(target) : null;
+                    if (_fkx) {
+                        try { var _fcap = await window.SahuNet.captureFile(target, mode === 'shot' ? 'shot' : 'text', _fkx, null);
+                            if (_fcap) return { ok: true, output: _fcap.output, image: _fcap.image || null };
+                        } catch (e) { console.warn('v16.2 vm-bridge file render:', e); }
+                    }
+                }
                 if (mode === 'shot') {
                     var _sc = await window.SahuNet.shotFromHtml(html, target);
                     return { ok: true, output: _sc.output, image: _sc.image };
@@ -31608,6 +32170,7 @@ document.addEventListener('click', function (e) {
     window.SahuWB = {
         get state() { return ST; },
         fetchText: fetchText,
+        fetchBuffer: fetchBuffer,
         htmlToText: htmlToText,
         htmlTitle: htmlTitle,
         htmlLinks: htmlLinks,

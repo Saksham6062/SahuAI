@@ -8279,7 +8279,7 @@ const state = {
     customProviders: [],
     
     // Mode State
-    mode: 'fast', // v55: chat opens on Fast Search; research keeps the wide engine set
+    mode: 'standard', // v69: chat opens in Standard mode (full loop, all fast-search engines)
     taskType: 'vibe', // vibe, agentic, file_creation
     examMode: false,
     activeModeTag: null, // null, 'task', 'artifacts', 'appdev' - for input bar tag
@@ -15530,6 +15530,20 @@ const DEFAULT_ENGINE_CAPS = { wikipedia: 5, tinyfish: 5, keenable: 20, exa: 20, 
 // The heavy multi-engine fan-out stays reserved for research mode.
 const FAST_CHAT_ENGINES = ['wikipedia', 'tinyfish', 'keenable', 'exa', 'youtube', 'duckduckgo_lite', 'twitter'];
 
+/* v69: Standard mode = full loop + full tools, using EVERY engine Fast Search is
+   configured with (intersected with the user's enabled set). Research still widens
+   to the whole engine list. */
+function _sahuFastEngines() {
+    var all = (typeof FAST_CHAT_ENGINES !== 'undefined' && FAST_CHAT_ENGINES.length)
+        ? FAST_CHAT_ENGINES.slice()
+        : ['wikipedia', 'duckduckgo_lite'];
+    var on = Array.isArray(state.activeSearchEngines)
+        ? state.activeSearchEngines.filter(function (k) { return k && k !== '__none__'; })
+        : [];
+    var inter = on.length ? all.filter(function (k) { return on.indexOf(k) !== -1; }) : [];
+    return inter.length ? inter : all;
+}
+
 const IMAGE_ENGINES = ['commons', 'openverse'];
 const VIDEO_ENGINES = ['youtube'];
 
@@ -17073,7 +17087,7 @@ function buildSearchLoopPrompt() {
     const has = (id) => (state.enabledSkills || []).includes(id);
     const lines = [];
     lines.push('AUTONOMOUS LOOP PROTOCOL (Kimi x MiniMax hybrid) - you are a real agent, not a chatbot: Round 1: START your reply with "PLAN:" followed by 3-6 numbered steps for this request, then IMMEDIATELY begin step 1 in the SAME message with the tool lines below. Every later round: execute the NEXT unfinished step with tools, and reprint your plan with finished steps marked [x] and the current step marked [~]. KEEP GOING until the goal is genuinely met (Kimi rule): if results are thin, empty or conflicting, fan out WIDER next round - different engines/categories, reworded queries, READ/FETCH the promising pages, more CALC/DATE verification. Only when every step is done and cross-checked, write the final reply starting with ANSWER: (mention the sources you used). If a tool fails or its results stay thin, mark that step [!] in your reprinted plan and adjust it instead of repeating the identical call (OpenManus re-plan rule). You may think between tools in THINK: lines (private notes; never include them in the final ANSWER). You may schedule recurring follow-ups with ROUTINE[every 30m]: instruction or ROUTINE[daily 09:00]: instruction lines. If the request needs no tools at all (greeting, pure opinion, simple chat), skip PLAN and answer directly.');
-    lines.push('SEARCH[key]: <query> - run ONE web search. The key is ONE engine (e.g. SEARCH[wikipedia]: ...) or ONE whole CATEGORY (e.g. SEARCH[social]: ... runs EVERY enabled engine of that category). To use several engines/categories, output several SEPARATE SEARCH lines (one key per line) - they all run IN PARALLEL. A bare SEARCH: <query> line (no key) runs the FAST engine set (wikipedia, tinyfish, keenable, exa, youtube, duckduckgo_lite, twitter) - web search is ALWAYS available and can never be turned off. In research mode a bare SEARCH widens into more engines; for anything beyond the fast set, name the key explicitly (SEARCH[google]: ...).');
+    lines.push('SEARCH[key]: <query> - run ONE web search. The key is ONE engine (e.g. SEARCH[wikipedia]: ...) or ONE whole CATEGORY (e.g. SEARCH[social]: ... runs EVERY enabled engine of that category). To use several engines/categories, output several SEPARATE SEARCH lines (one key per line) - they all run IN PARALLEL. A bare SEARCH: <query> line (no key) runs EVERY engine Fast Search is configured with (wikipedia, tinyfish, keenable, exa, youtube, duckduckgo_lite, twitter - limited to the ones the user has enabled) with the full loop and all tools, so keep iterating across rounds - web search is ALWAYS available and can never be turned off. In research mode a bare SEARCH widens into more engines; for anything beyond the fast set, name the key explicitly (SEARCH[google]: ...).');
     if (has('web_scrape')) lines.push('READ: <url> - scrape a page and read its full text (use on a promising result to dig deeper).');
     if (has('web_fetch')) lines.push('FETCH: <url> - fetch the raw content of a URL (useful for articles, APIs and files).');
     if (has('run_code')) lines.push('RUN CODE - you have a REAL sandboxed code interpreter. Output a fenced code block with language runpython (Python 3: print() to show output, top-level await works, numpy/pandas/matplotlib auto-load on import, pure-Python packages via import micropip; await micropip.install(\"pkg\"); the last matplotlib figure is auto-captured and shown to the user - but use matplotlib ONLY for computed data plots; to GENERATE an image/picture/illustration use the Content Generation Image Studio tools (fenced svg/cssart/canvasjs/pyart/ansi/braille blocks), and for charts/diagrams prefer the echarts/mermaid fenced blocks) or runjs (JavaScript: console.log() to show output, import npm packages from https://esm.sh/<package> e.g. import _ from \"https://esm.sh/lodash\", top-level await works). The code runs in a sandbox, the FULL output comes back to you, and you can run more code in your next turns to iterate, verify or fix errors.');
@@ -18911,11 +18925,11 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                 // v15: NO default engines - a bare SEARCH line (no engine
                 // named) runs NOTHING and gets an explicit correction.
                 if (!q.engines.length) {
-                    // v17: bare SEARCH: FAST engine set in chat/bot/task modes
-                    // (small caps, no heavy fan-out); research keeps the full set.
+                    // v69: bare SEARCH in Standard/Task/Bot runs every engine Fast Search is
+            // configured with (user-enabled ones), inside the full loop; research keeps the full set.
                     q.engines = (state.mode === 'research')
-                        ? (typeof DEFAULT_ENGINES !== 'undefined' ? DEFAULT_ENGINES.slice(0, 6) : ['wikipedia', 'duckduckgo_lite'])
-                        : (typeof FAST_CHAT_ENGINES !== 'undefined' ? FAST_CHAT_ENGINES.slice(0, 7) : ['wikipedia', 'duckduckgo_lite']);
+                ? (typeof DEFAULT_ENGINES !== 'undefined' ? DEFAULT_ENGINES.slice(0, 6) : ['wikipedia', 'duckduckgo_lite'])
+                : _sahuFastEngines();
                     q.def = true;
                 }
                 // NEVER run the same query+engine pair twice.

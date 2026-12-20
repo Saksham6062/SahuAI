@@ -17748,28 +17748,50 @@ function buildV64StandardHint() {
 // v15: extract runnable code blocks (```runpython / ```runjs)
 function extractRunnableCode(text) {
     const out = [];
-    const re = /```([A-Za-z0-9_+#-]*)[ \t]*\r?\n([\s\S]*?)```/g;
+    /* v72: tolerant fence parser. The model routinely writes the tag and the
+       command on one line, uses ~~~ instead of ```, forgets the closing fence,
+       or runs the tag into the command ("```runlinuxuname -a"). The old regex
+       demanded "```tag\n", so every one of those was silently dropped - the turn
+       then ended with no tool call and no answer. */
+    const TAGS = {
+        runpython: 'python', 'run-python': 'python', run_py: 'python', pyrun: 'python',
+        runjs: 'js', 'run-js': 'js', run_js: 'js', jsrun: 'js',
+        runpostgres: 'postgres', 'run-postgres': 'postgres', runpg: 'postgres', runpglite: 'postgres',
+        runmicropython: 'micropython', 'run-micropython': 'micropython', runmpy: 'micropython',
+        runduckdb: 'duckdb', 'run-duckdb': 'duckdb',
+        runlua: 'lua', 'run-lua': 'lua',
+        runsh: 'sh', 'run-sh': 'sh', runshell: 'sh', 'run-shell': 'sh', runbash: 'sh', 'run-bash': 'sh', runbusybox: 'sh',
+        runlinux: 'linux', 'run-linux': 'linux', runv86: 'linux', 'run-v86': 'linux', runvm: 'linux',
+        runwebfetch: 'webfetch', 'run-webfetch': 'webfetch'
+    };
+    const tagKeys = Object.keys(TAGS).sort(function (a, b) { return b.length - a.length; });
+    const src = String(text || '');
+    const fenceRe = /(?:```|~~~)[ \t]*([A-Za-z0-9_+#-]*)[ \t]*([^\n]*?)(?:\r?\n([\s\S]*?))?(?:```|~~~|$)/g;
     let m;
-    while ((m = re.exec(text || '')) !== null) {
-        const lang = String(m[1] || '').toLowerCase();
-        const py = ['runpython', 'run-python', 'run_py', 'pyrun'].indexOf(lang) >= 0;
-        const js = ['runjs', 'run-js', 'run_js', 'jsrun'].indexOf(lang) >= 0;
-        // v16: the four new sandboxes are auto-runnable the same way
-        const extra = { runpostgres: 'postgres', 'run-postgres': 'postgres', runpg: 'postgres', runpglite: 'postgres',
-                        runmicropython: 'micropython', 'run-micropython': 'micropython', runmpy: 'micropython',
-                        runduckdb: 'duckdb', 'run-duckdb': 'duckdb',
-                        runlua: 'lua', 'run-lua': 'lua',
-                        runsh: 'sh', 'run-sh': 'sh', runshell: 'sh', 'run-shell': 'sh', runbash: 'sh', 'run-bash': 'sh', runbusybox: 'sh', runlinux: 'linux', 'run-linux': 'linux', runv86: 'linux', 'run-v86': 'linux', runwebfetch: 'webfetch', 'run-webfetch': 'webfetch' }[lang];
-        if (!py && !js && !extra) continue;
-        const code = (m[2] || '').replace(/\s+$/, '');
+    while ((m = fenceRe.exec(src)) !== null) {
+        let tag = String(m[1] || '').toLowerCase();
+        let inline = String(m[2] || '').trim();
+        const body = String(m[3] || '');
+        let lang = TAGS[tag];
+        if (!lang && tag) {
+            // glued tag: ```runlinuxcommanduname-a
+            for (let i = 0; i < tagKeys.length; i++) {
+                if (tag.indexOf(tagKeys[i]) === 0) {
+                    lang = TAGS[tagKeys[i]];
+                    inline = (tag.slice(tagKeys[i].length) + ' ' + inline).trim();
+                    break;
+                }
+            }
+        }
+        if (!lang) continue;
+        const code = [inline, body].filter(Boolean).join('\n').replace(/\s+$/, '');
         if (!code.trim()) continue;
-        out.push({ lang: extra || (py ? 'python' : 'js'), code: code });
+        out.push({ lang: lang, code: code });
         if (out.length >= 8) break;
     }
-    // v63: the model often writes `runlinux: <cmd>` as a LINE instead of a
-    // fenced block. That line used to be ignored, so the VM never ran anything.
+    // line form: `runlinux: <cmd>` written as a plain line instead of a block
     const lineRe = /(^|\n)[\s>*_`-]*(runlinux|run-linux|runv86|run-v86|linux)[ \t]*:[ \t]*([^\n`]+)/gi;
-    while ((m = lineRe.exec(text || '')) !== null) {
+    while ((m = lineRe.exec(src)) !== null) {
         const cmd = String(m[3] || '').replace(/^[`*_\s]+|[`*_\s]+$/g, '');
         if (!cmd) continue;
         if (out.some(function (o) { return o.lang === 'linux' && o.code === cmd; })) continue;
@@ -17777,6 +17799,9 @@ function extractRunnableCode(text) {
         if (out.length >= 8) break;
     }
     return out;
+}
+function _sahuUnparsedToolIntent(text) {
+    return /(```|~~~)[ \t]*[A-Za-z0-9_+#-]*(runlinux|run-linux|runv86|run-v86|runsh|runshell|runpython|runjs|runpostgres|runpg|runduckdb|runlua|runmicropython)/i.test(String(text || ''));
 }
 
 // v15: extract FILE blocks
@@ -18775,6 +18800,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             return _list;
         }
 
+        var _sahuNudged = false;
         while (turn < MAX_TURNS && toolRuns < MAX_TOOL_RUNS) {
             if (!state.isProcessing) throw stopErr();
             turn++;
@@ -18900,6 +18926,17 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
                lines and elapsed time in the trace strip. */
             try { if (state.mode === 'bot') addTrace('<span style="opacity:.6">TELEMETRY: round ' + turn + ' \u00b7 tool lines ' + (queries.length + reads.length + fetches.length + browses.length + browsers.length + tabActs.length + webLoads.length + webActs.length + webShots.length + webViews.length + v64Code.length + v64Files.length + dates.length + calcs.length) + ' \u00b7 elapsed ' + ((Date.now() - (_botT0 || Date.now())) / 1000).toFixed(0) + 's</span>'); } catch (e) {}
 
+if (!hasTools && !_sahuNudged && typeof _sahuUnparsedToolIntent === 'function' && _sahuUnparsedToolIntent(text)) {
+                /* v72: the model DID try to call a tool but the block did not parse
+                   (fence on one line, missing closing fence, tag glued to the
+                   command). Ending the turn here is what left the user with a
+                   promise and no answer - ask once, then carry on. */
+                _sahuNudged = true;
+                addTrace('<span class="ml-4 text-amber-500">tool block did not parse - asking the model to resend it</span>');
+                convo.push({ role: 'assistant', content: text });
+                convo.push({ role: 'user', content: '[FORMAT] Your previous message contained a tool block that could not be parsed, so nothing ran. Send it again as a fenced block with the language alone on the fence line and the command on the next line, exactly like:\n```runlinux\nuname -a\n```\nDo not put the command on the fence line, do not use ~~~, and close the fence.' });
+                continue;
+            }
             if (!hasTools) {
                 // The agent is done (or never needed to search at all).
                 finalAnswer = (ansMatch ? ansMatch[1] : text).trim();
@@ -32153,6 +32190,16 @@ document.addEventListener('click', function (e) {
 var NET_RELAY   = "wss://relay.widgetry.org/";
 
     var PROMPT = "sahu:v86$ ";
+    /* v71: the images inside this page use their own prompts - "alpine:~# ",
+       "debian:~# ", "root@manthan:/# ", "manthan:~# ", "localhost:~# ", the
+       ISO's "localhost:~# " - so waiting for one literal string never matched
+       and the VM was never considered ready. Accept any shell prompt line. */
+    var PROMPT_RE = /(?:^|\n)[^\n]{0,64}?[#$] $/;
+    function isPrompt(text) {
+        text = String(text || '');
+        if (text.indexOf(PROMPT) !== -1) return true;
+        return PROMPT_RE.test(text);
+    }
     var BOOT_TIMEOUT_MS = 120000;
 
     var S = {
@@ -32321,7 +32368,7 @@ var NET_RELAY   = "wss://relay.widgetry.org/";
                 termAppend(ch);
                 if (!S.ready) {
                     var tail = S.out.slice(-64).replace(/\r/g, '');
-                    if (tail.indexOf(PROMPT) !== -1) {
+                    if (isPrompt(tail)) {
                         S.ready = true; S.booting = false;
                         clearInterval(S.timer);
                         setStatus('ready - ash (busybox)');
@@ -32344,10 +32391,10 @@ var NET_RELAY   = "wss://relay.widgetry.org/";
             var done = false;
             var pending = { check: function () {
                 var tail = S.out.slice(startLen).replace(/\r/g, '');
-                if (tail.indexOf(PROMPT) !== -1) {
+                if (isPrompt(tail)) {
                     done = true;
                     S.pending = null;
-                    resolve({ text: tail.slice(0, tail.lastIndexOf(PROMPT)) });
+                    resolve({ text: tail.replace(/[^\n]*[#$] $/, '') });
                 }
             } };
             S.pending = pending;
@@ -32367,7 +32414,7 @@ var NET_RELAY   = "wss://relay.widgetry.org/";
         while (!S.ready && Date.now() < deadline) {
             await new Promise(function (r) { setTimeout(r, 300); });
         }
-        if (!S.ready) return { ok: false, output: '', error: 'VM did not become ready in time', ms: Date.now() - t0 };
+        if (!S.ready) return { ok: false, output: '', error: 'VM did not become ready in time (last output: ' + String(S.out || '').replace(/\s+/g, ' ').slice(-160) + ')', ms: Date.now() - t0 };
         var lines = String(code || '').replace(/\r/g, '').split('\n').filter(function (l) { return l.trim(); });
         var all = [];
         for (var i = 0; i < lines.length; i++) {
@@ -35903,4 +35950,337 @@ window.MFP = (function () {
 <div class="ag-menu hidden" id="agMenu"></div>
 
 
+
+
+
+
+
+
+
+
+<style id="mm-skin">
+/* ================= Manthan skin v74 =================
+   Follows the app's Theme setting (Light / Dark / System) instead of forcing one.
+   Single composer card, circle "+", no invented rows. */
+
+/* ---- tokens: light and dark ---- */
+body.dark-mode {
+  --mm-card: #141419;
+  --mm-surface: #17171c;
+  --mm-chip: #1e1e26;
+  --mm-ink: #f4f4f6;
+  --mm-muted: #a8a8b3;
+  --mm-hair: rgba(255,255,255,.08);
+  --mm-pill-bg: #f4f4f6;
+  --mm-pill-ink: #0a0a0c;
+  --mm-drawer: #0b0b0e;
+  --mm-page: #0a0a0c;
+}
+body:not(.dark-mode) {
+  --mm-card: #ffffff;
+  --mm-surface: #f4f4f6;
+  --mm-chip: #f1f1f4;
+  --mm-ink: #111114;
+  --mm-muted: #6b6b74;
+  --mm-hair: rgba(0,0,0,.09);
+  --mm-pill-bg: #17171c;
+  --mm-pill-ink: #ffffff;
+  --mm-drawer: #ffffff;
+  --mm-page: #ffffff;
+}
+
+/* ---- header ---- */
+.header { background: transparent !important; border-bottom: 0 !important; height: 60px !important; padding: 8px 12px !important; display: flex !important; align-items: center !important; gap: 10px !important; }
+.header-left { flex: 0 0 auto !important; }
+.header-left .btn-icon {
+  width: 46px !important; height: 46px !important; border-radius: 999px !important;
+  background: var(--mm-surface) !important; border: 1px solid var(--mm-hair) !important;
+  color: var(--mm-ink) !important; display: flex !important; align-items: center !important; justify-content: center !important; font-size: 17px !important;
+}
+.header-right { margin-left: auto !important; display: flex !important; align-items: center !important; gap: 8px !important; }
+.mode-toggle { background: var(--mm-surface) !important; border: 1px solid var(--mm-hair) !important; border-radius: 999px !important; padding: 4px !important; display: flex !important; gap: 2px !important; }
+.mode-toggle-btn {
+  height: 42px !important; min-width: 56px !important; border-radius: 999px !important;
+  background: transparent !important; color: var(--mm-muted) !important;
+  font-size: 16px !important; font-weight: 500 !important;
+  display: flex !important; align-items: center !important; justify-content: center !important; border: 0 !important;
+}
+.mode-toggle-btn.active { background: var(--mm-chip) !important; color: var(--mm-ink) !important; }
+body.dark-mode .mode-toggle-btn.active { background: #2c2c35 !important; color: #fff !important; }
+.mode-toggle-btn i, .mode-toggle-btn img, .mode-toggle-btn span[style] { display: inline-block !important; }
+.mode-toggle-btn::after { content: none !important; }
+#modeBotBtn { display: flex !important; }
+
+/* ---- welcome ---- */
+.welcome-screen { justify-content: center !important; align-items: center !important; padding-bottom: 8vh !important; }
+#defaultWelcomeContent > div:first-child { display: none !important; }
+.welcome-title { font-size: 27px !important; font-weight: 500 !important; letter-spacing: -.02em !important; color: var(--mm-ink) !important; text-align: center !important; margin: 0 !important; }
+.mm-mascot { display: flex; justify-content: center; margin-bottom: 18px; color: var(--mm-ink); }
+.mm-mascot svg { width: 58px; height: 58px; display: block; }
+
+/* ---- composer: exactly one card ---- */
+.input-area-container { background: transparent !important; padding: 8px 12px 4px !important; border-top: 0 !important; }
+.input-wrapper { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; }
+.input-box, .input-box.collapsed {
+  background: var(--mm-card) !important;
+  border: 1px solid var(--mm-hair) !important;
+  border-radius: 26px !important;
+  box-shadow: 0 14px 34px rgba(0,0,0,.16) !important;
+}
+.input-box-inner { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.input-box.collapsed .input-box-inner { display: flex !important; flex-direction: column !important; align-items: stretch !important; gap: 0 !important; padding: 0 !important; }
+.input-box.collapsed .input-box-textarea-area { grid-area: auto !important; visibility: visible !important; display: block !important; padding: 0 !important; order: 0 !important; }
+.input-box.collapsed .input-box-buttons-area { grid-area: auto !important; display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: space-between !important; gap: 8px !important; padding: 6px 10px 10px !important; order: 1 !important; width: auto !important; }
+.input-textarea { font-size: 16px !important; line-height: 1.4 !important; color: var(--mm-ink) !important; padding: 16px 18px 2px !important; background: transparent !important; border: 0 !important; min-height: 24px !important; }
+.input-textarea::placeholder { color: var(--mm-muted) !important; }
+
+#toolsBtn, .chatbar-btn {
+  width: 46px !important; height: 46px !important;
+  border-radius: 999px !important;                 /* circle, as marked */
+  background: var(--mm-chip) !important;
+  border: 1px solid var(--mm-hair) !important;
+  color: var(--mm-ink) !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+  flex: 0 0 auto !important;
+}
+#modelSelectBtn { display: none !important; }        /* chip removed, as marked */
+#dynamicActionBtn {
+  width: 46px !important; height: 46px !important; border-radius: 999px !important;
+  background: var(--mm-chip) !important; border: 1px solid var(--mm-hair) !important;
+  color: var(--mm-ink) !important; flex: 0 0 auto !important; margin-left: auto !important;
+}
+body.dark-mode #dynamicActionBtn { background: #6d5cf5 !important; border-color: transparent !important; color: #fff !important; }
+.mm-foot { text-align: center !important; font-size: 11px !important; color: var(--mm-muted) !important; padding: 6px 0 10px !important; }
+
+/* search mode keeps the app's own composer */
+body.mode-search-ui .input-box, body.mode-search-ui .input-box.collapsed { background: var(--bg-secondary) !important; border: 1px solid var(--border) !important; box-shadow: var(--shadow-md) !important; }
+body.mode-search-ui .input-box-inner { display: flex !important; flex-direction: row !important; align-items: center !important; padding: 0.3rem 0.45rem 0.3rem 2.9rem !important; }
+body.mode-search-ui .input-box-textarea-area { visibility: visible !important; }
+body.mode-search-ui .mm-foot { display: none !important; }
+
+/* ---- drawer ---- */
+#sidebar { background: var(--mm-drawer) !important; border-right: 1px solid var(--mm-hair) !important; }
+#sidebar .sidebar-header { display: flex !important; align-items: center !important; gap: 12px !important; padding: 18px 14px 8px !important; }
+#sidebar .sidebar-logo { width: 46px !important; height: 46px !important; border-radius: 14px !important; overflow: hidden !important; background: #2a2a8f !important; flex: 0 0 auto !important; display: flex !important; align-items: center !important; justify-content: center !important; }
+#sidebar .sidebar-logo img { width: 40px !important; height: 40px !important; object-fit: contain !important; }
+#sidebar .sidebar-title, #sidebar #header-title { font-size: 25px !important; font-weight: 800 !important; letter-spacing: -.02em !important; color: var(--mm-ink) !important; margin: 0 !important; }
+#sidebar .sidebar-content { padding: 0 10px !important; }
+#btn-new-chat { display: none !important; }
+#sidebar .pinned-section, #sidebar .pinned-label { display: none !important; }
+
+.history-search-container { display: none !important; padding: 4px 8px 0 !important; }
+#sidebar.searching .history-search-container { display: block !important; }
+#historySearch { height: 42px !important; padding: 0 16px !important; font-size: 15px !important; border-radius: 999px !important; background: var(--mm-surface) !important; border: 1px solid var(--mm-hair) !important; color: var(--mm-ink) !important; }
+
+.mm-recents { display: flex; align-items: center; justify-content: space-between; padding: 20px 8px 6px; }
+.mm-recents span { color: var(--mm-muted); font-size: 15px; }
+.mm-recents button { width: 30px; height: 30px; border-radius: 999px; border: 0; background: transparent; color: var(--mm-ink); font-size: 22px; line-height: 1; }
+
+#chatHistory > *, #pinnedList > * { font-size: 16.5px !important; padding: 14px 8px !important; border: 0 !important; border-radius: 12px !important; color: var(--mm-ink) !important; background: transparent !important; }
+
+#sidebar .sidebar-footer { display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; align-items: center !important; gap: 10px !important; padding: 12px 12px 18px !important; border-top: 1px solid var(--mm-hair) !important; }
+#sidebar #btn-settings {
+  width: 48px !important; height: 48px !important; flex: 0 0 auto !important; border-radius: 999px !important; padding: 0 !important;
+  background: var(--mm-surface) !important; border: 1px solid var(--mm-hair) !important;
+  color: var(--mm-ink) !important; display: flex !important; align-items: center !important; justify-content: center !important;
+}
+#sidebar #btn-settings span { display: none !important; }
+#sidebar #btn-settings i { font-size: 18px !important; }
+.mm-circ { width: 48px; height: 48px; flex: 0 0 auto; border-radius: 999px; background: var(--mm-surface); border: 1px solid var(--mm-hair); color: var(--mm-ink); font-size: 18px; display: flex; align-items: center; justify-content: center; }
+.mm-pill { margin-left: auto; height: 48px; padding: 0 22px; border-radius: 999px; background: var(--mm-pill-bg); color: var(--mm-pill-ink); border: 0; font-size: 16px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.mm-pill i { font-size: 15px; }
+
+/* single row when idle, second row with the model chip once you tap into it */
+body .input-box.collapsed #modelSelectBtn { display: none !important; }
+body .input-box:not(.collapsed) #modelSelectBtn {
+  display: flex !important;
+  height: 38px !important; padding: 0 16px !important;
+  border-radius: 999px !important;
+  background: var(--mm-chip) !important;
+  border: 1px solid var(--mm-hair) !important;
+  color: var(--mm-ink) !important;
+  align-items: center !important; justify-content: center !important; gap: 8px !important;
+  flex: 0 1 auto !important;
+}
+body .input-box:not(.collapsed) #modelSelectLabel { font-size: 14px !important; font-weight: 600 !important; max-width: 52vw !important; overflow: hidden !important; text-overflow: ellipsis !important; white-space: nowrap !important; }
+body .input-box:not(.collapsed) .input-box-buttons-area { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 8px !important; padding: 4px 10px 10px !important; }
+body .input-box:not(.collapsed) #dynamicActionBtn { margin-left: auto !important; }
+
+
+/* ---- v75: flat transparent drawer, floating footer, no Recents header ---- */
+#sidebar { border-right: 0 !important; background: var(--mm-drawer) !important; }
+#sidebar .sidebar-header, #sidebar .sidebar-content, #sidebar .sidebar-footer { border: 0 !important; box-shadow: none !important; background: transparent !important; }
+.mm-recents { display: none !important; }
+#sidebar .sidebar-footer {
+  position: sticky !important; bottom: 0 !important;
+  background: transparent !important; border-top: 0 !important;
+  padding: 10px 12px 20px !important;
+  backdrop-filter: none !important;
+}
+.mm-circ, #sidebar #btn-settings { backdrop-filter: blur(14px); background: color-mix(in srgb, var(--mm-surface) 72%, transparent) !important; }
+.mm-pill { box-shadow: 0 10px 26px rgba(0,0,0,.18); }
+.mm-mascot img { width: 58px; height: 58px; object-fit: contain; display: block; }
+
+/* chip must size to its label, not to the 46px icon rule */
+body .input-box:not(.collapsed) #modelSelectBtn {
+  width: auto !important; min-width: 104px !important; max-width: 62vw !important;
+}
+body .input-box:not(.collapsed) #modelSelectBtn #modelSelectLabel { width: auto !important; display: inline-block !important; }
+
+
+/* ---- v76 ---- */
+/* drawer: title only, no app icon */
+#sidebar .sidebar-logo { display: none !important; }
+/* search mode keeps the app's own compact composer - no model chip */
+body.mode-search-ui #modelSelectBtn,
+body.mode-search-ui .input-box:not(.collapsed) #modelSelectBtn { display: none !important; }
+/* header fades out while a request is running, as in the reference */
+.header-left, .mode-toggle { transition: opacity .22s ease, transform .22s ease; }
+body.mm-busy .header-left, body.mm-busy .mode-toggle { opacity: 0 !important; transform: translateY(-8px); pointer-events: none !important; }
+
+
+/* ---- v77 ---- */
+/* search mode: no ring/boundary on the + and the mic */
+body.mode-search-ui #toolsBtn,
+body.mode-search-ui #dynamicActionBtn {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* drawer: search control lives in the header, top right */
+#sidebar .sidebar-header { position: relative !important; }
+#sidebar .sidebar-header .mm-circ {
+  margin-left: auto !important;
+  width: 40px !important; height: 40px !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--mm-ink) !important;
+  font-size: 17px !important;
+}
+
+
+/* ---- v78 ---- */
+/* idle composer = ONE row (the app's own compact pill); the textarea and the
+   model chip appear only after you tap into it */
+.input-box.collapsed .input-box-textarea-area { visibility: hidden !important; height: 0 !important; overflow: hidden !important; }
+.input-box.collapsed .input-textarea { min-height: 0 !important; height: 0 !important; padding: 0 !important; }
+.input-box.collapsed .input-box-buttons-area { padding: 6px 8px !important; }
+.input-box.collapsed { border-radius: 999px !important; }
+/* drawer header search gets its circle back */
+#sidebar .sidebar-header .mm-circ {
+  width: 42px !important; height: 42px !important;
+  background: var(--mm-surface) !important;
+  border: 1px solid var(--mm-hair) !important;
+  border-radius: 999px !important;
+  color: var(--mm-ink) !important;
+  font-size: 17px !important;
+  display: flex !important; align-items: center !important; justify-content: center !important;
+}
+/* search mode: absolutely no ring on either button */
+body.mode-search-ui #inputBox #toolsBtn,
+body.mode-search-ui #inputBox #modelSelectBtn,
+body.mode-search-ui #inputBox #dynamicActionBtn {
+  background: transparent !important; border: 0 !important; box-shadow: none !important;
+}
+
+</style>
+<script id="mm-skin-js">
+/* Manthan skin v74 - DOM touches only. Follows the app's Theme setting. */
+(function () {
+  'use strict';
+
+  var GHOST = '<svg viewBox="0 0 64 64" aria-hidden="true">' +
+    '<path fill="currentColor" d="M32 4c-11 0-19 8-19 19v27c0 2.2 1.8 4 4 4 1.6 0 3-1 3.6-2.4L24 46l3.4 5.6c1.5 2.5 5.1 2.5 6.6 0L37.4 46l3.4 5.6c.7 1.4 2.1 2.4 3.6 2.4 2.2 0 4-1.8 4-4V23c0-11-8-19-16.4-19z"/>' +
+    '<circle cx="25" cy="26" r="3.2" fill="#0a0a0c"/><circle cx="39" cy="26" r="3.2" fill="#0a0a0c"/></svg>';
+
+  function decorateWelcome() {
+    var wrap = document.getElementById('defaultWelcomeContent');
+    if (!wrap || wrap.dataset.mmDone) return;
+    wrap.dataset.mmDone = '1';
+    var title = wrap.querySelector('.welcome-title');
+    if (title) title.textContent = 'How can I help you?';
+    var mascot = document.createElement('div');
+    mascot.className = 'mm-mascot';
+    var eagle = document.querySelector('#sidebar .sidebar-logo img, img.hawk-img');
+    if (eagle) {
+      var im = document.createElement('img');
+      im.src = eagle.src;
+      im.alt = '';
+      mascot.appendChild(im);
+    } else {
+      mascot.innerHTML = GHOST;
+    }
+    if (title) wrap.insertBefore(mascot, title); else wrap.appendChild(mascot);
+  }
+
+  function composerBits() {
+    var ta = document.getElementById('userInput');
+    var want = document.body.classList.contains('mode-search-ui') ? 'Ask Manthan\u2026' : 'Message or hold to talk';
+    if (ta && ta.getAttribute('placeholder') !== want) ta.setAttribute('placeholder', want);
+    var ml = document.getElementById('modelSelectLabel');
+    if (ml && (!ml.textContent.trim() || ml.textContent.trim() === 'Select model')) ml.textContent = 'Model';
+    var host = document.querySelector('.input-area-container');
+    if (host && !document.querySelector('.mm-foot')) {
+      var f = document.createElement('div');
+      f.className = 'mm-foot';
+      f.textContent = 'Manthan is AI and can make mistakes.';
+      host.appendChild(f);
+    }
+  }
+
+  function drawerBits() {
+    /* search moved to the drawer header, top right */
+    var head = document.querySelector('#sidebar .sidebar-header');
+    if (head && !head.querySelector('.mm-circ')) {
+      var sc = document.createElement('button');
+      sc.className = 'mm-circ';
+      sc.type = 'button';
+      sc.setAttribute('aria-label', 'Search chats');
+      sc.innerHTML = '<i class="fas fa-magnifying-glass"></i>';
+      sc.addEventListener('click', function () {
+        var sb = document.getElementById('sidebar');
+        if (sb) sb.classList.toggle('searching');
+        var s = document.getElementById('historySearch');
+        if (s) setTimeout(function () { try { s.focus(); } catch (e) {} }, 60);
+      });
+      head.appendChild(sc);
+    }
+    var foot = document.querySelector('#sidebar .sidebar-footer');
+    if (foot && !foot.querySelector('.mm-pill')) {
+      var pill = document.createElement('button');
+      pill.className = 'mm-pill';
+      pill.type = 'button';
+      pill.innerHTML = '<i class="fas fa-plus"></i><span>Chat</span>';
+      pill.addEventListener('click', function () { try { newChat(); } catch (e) {} });
+      foot.appendChild(pill);
+    }
+  }
+
+  function apply() {
+    decorateWelcome();
+    composerBits();
+    drawerBits();
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply);
+  else apply();
+  var n = 0, iv = setInterval(function () { apply(); if (++n > 40) clearInterval(iv); }, 750);
+})();
+
+
+/* header fades out while the model is working (reference behaviour) */
+(function () {
+  setInterval(function () {
+    try {
+      var busy = !!(window.state && state.isProcessing);
+      if (!busy) {
+        var stop = document.querySelector('#dynamicActionBtn.stop, #dynamicActionBtn .fa-stop, .stop-btn');
+        busy = !!stop;
+      }
+      document.body.classList.toggle('mm-busy', busy);
+    } catch (e) {}
+  }, 600);
+})();
+
+</script>
 </body></html>

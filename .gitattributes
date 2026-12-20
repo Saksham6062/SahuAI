@@ -1,0 +1,7 @@
+# Large files go to Git LFS. index.html is deliberately NOT tracked:
+# GitHub Pages cannot serve LFS pointer files, so the live site file
+# must stay a normal blob.
+index.txt filter=lfs diff=lfs merge=lfs -text
+index-*.html filter=lfs diff=lfs merge=lfs -text
+*.onnx filter=lfs diff=lfs merge=lfs -text
+*.bin filter=lfs diff=lfs merge=lfs -text

@@ -7203,7 +7203,7 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                                 <i class="fas fa-times"></i>
                             </button>
                         </div>
-                        <div class="style-option-item" onclick="selectLinuxDistro('default')"><div class="style-option-info"><div class="style-option-name">Debian 12+13 &middot; default</div><div class="style-option-desc">Debian 13.8 i386 (glibc 2.41, bash, coreutils, dpkg 1.22 + apt 3.0, Alpine apk grafted in) running Debian 12's native 32-bit kernel 6.1.0-50-686, with the bookworm i386 repo added so 12's kernel and the packages trixie dropped install on demand.</div></div><div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div></div><div class="style-option-item" onclick="selectLinuxDistro('alt')"><div class="style-option-info"><div class="style-option-name">Alpine virtual 3.25.1 &middot; compressed</div><div class="style-option-desc">Alpine Linux 3.25.1 (musl + BusyBox 1.38) on Alpine's own vmlinuz-virt 7.3.9-0-virt, shipped as a 3.3 MB compressed rootfs instead of the 51 MB ISO - the tiny, fast, RAM-only second system.</div></div><div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div></div><div class="style-option-item" onclick="selectLinuxFn('terminal')">
+                                                <div class="style-option-item" onclick="selectLinuxDistro('default')"><div class="style-option-info"><div class="style-option-name">Debian 12+13 &middot; default</div><div class="style-option-desc">Debian 13.8 i386 (glibc 2.41, bash, coreutils, dpkg 1.22 + apt 3.0, Alpine apk grafted in) running Debian 12's native 32-bit kernel 6.1.0-50-686, with the bookworm i386 repo added so 12's kernel and the packages trixie dropped install on demand.</div></div><div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div></div><div class="style-option-item" onclick="selectLinuxDistro('alt')"><div class="style-option-info"><div class="style-option-name">Alpine virtual 3.25.1 &middot; compressed</div><div class="style-option-desc">Alpine Linux 3.25.1 (musl + BusyBox 1.38) on Alpine's own vmlinuz-virt 7.3.9-0-virt, shipped as a 3.3 MB compressed rootfs instead of the 51 MB ISO - the tiny, fast, RAM-only second system.</div></div><div class="style-option-check"><i class="fas fa-chevron-right" style="font-size:0.6rem;opacity:.5"></i></div></div><div class="style-option-item" onclick="selectLinuxFn('terminal')">
                             <div class="style-option-info">
                                 <div class="style-option-name">Terminal</div>
                                 <div class="style-option-desc">One terminal for everything: Python, JS, SQL, Postgres, DuckDB, Lua, MicroPython, shell and the Linux VM - routed automatically. Prefix a line (python / js / sql / pg / duckdb / lua / mpy / linux) or just type shell commands.</div>
@@ -16984,7 +16984,7 @@ const SAHU_SKILLS = [
     { id: 'web_scrape', group: 'webbrowser', name: 'Web Scraping', icon: 'fa-spider',   color: 'purple', desc: 'Opens any web page and extracts its full readable text for deep reading.' },
     { id: 'web_fetch',  group: 'webbrowser', name: 'Web Fetching', icon: 'fa-download', color: 'green',  desc: 'Fetches the raw content of any URL (page text, markdown or JSON).' },
     { id: 'run_code', name: 'Code Interpreter', icon: 'fa-terminal', color: 'amber', desc: 'Gives the model a real sandboxed code interpreter: Python 3 (Pyodide), MicroPython, JavaScript with npm packages (esm.sh), Lua 5.4, Postgres (PGlite) and DuckDB analytics SQL. It can run code, see the output and iterate.' },
-    { id: 'linux', name: 'Linux Terminal', icon: 'fa-terminal', color: 'amber', desc: 'A real x86 Linux computer (v86) inside the page: Alpine Linux 3.25.1 userland (musl libc, BusyBox 1.38) on a Linux 7.3.9 kernel with an embedded initramfs, plus an emulated NE2000 NIC so the guest can reach the network. Emit a runlinux fenced block with shell commands - the app runs them in the VM and returns the output; the user can open the full Linux terminal screen from the header. Also documents every in-page terminal: runpython (Python 3 / Pyodide), runjs, SQL Sandbox (SQLite), runpostgres (PGlite), runduckdb, runlua, runmicropython, runsh and webfetch.' },
+    { id: 'linux', name: 'Linux Terminal', icon: 'fa-terminal', color: 'amber', desc: 'A real x86 Linux computer (v86) inside the page: a hybrid image: Debian 13.8 i386 (glibc 2.41, bash, coreutils, dpkg + apt) on Debian 12 native 32-bit kernel 6.1.0-50-686, with Alpine static apk and the bookworm i386 repository grafted in; a second entry boots the small Alpine 3.25.1 toolbox on Alpine vmlinuz-virt 7.3.9-0-virt. Emit a runlinux fenced block with shell commands - the app runs them in the VM and returns the output; the user can open the full Linux terminal screen from the header. Also documents every in-page terminal: runpython (Python 3 / Pyodide), runjs, SQL Sandbox (SQLite), runpostgres (PGlite), runduckdb, runlua, runmicropython, runsh and webfetch.' },
     { id: 'make_files', name: 'File Creation', icon: 'fa-file-export', color: 'rose', desc: 'The model can create downloadable files: pdf, pptx, xlsx, docx, md, txt, csv and json - with fonts, tables and emojis.' },
     { id: 'live_preview', name: 'Live Preview', icon: 'fa-bolt', color: 'emerald', desc: 'HTML and React apps the model writes open in a real live preview window - sandboxed, with console output, phone/desktop width, refresh and open-in-tab.' },
     { id: 'skill_creator', name: 'Skill Creator', icon: 'fa-wand-magic-sparkles', color: 'violet', desc: 'Ask the model to create a new skill (MAKESKILL block) - it is saved with its own on/off toggle in Settings > Skills and taught to every model.' },
@@ -25032,6 +25032,25 @@ function toggleLinuxFnPopover() {
  * v51: Linux Function entries - open the terminal in a mode, or the browser
  * @param {string} kind - 'terminal', 'dash', 'busybox', 'browser'
  */
+window.SahuDistro = {
+    get: function () { return window.__sahuDistro || 'default'; },
+    /* set('alt') reboots into the Alpine virtual system, set('default') returns to Debian 12+13 */
+    set: function (d) {
+        d = (d === 'alt' || d === 'alpine') ? 'alt' : 'default';
+        if (window.selectLinuxDistro) window.selectLinuxDistro(d);
+        return d;
+    }
+};
+
+window.selectLinuxDistro = function (d) {
+    var changed = (window.__sahuDistro || "default") !== d;
+    window.__sahuDistro = d;
+    if (!window.SahuLinux) return;
+    if (changed && window.SahuLinux.reset) window.SahuLinux.reset();
+    else window.SahuLinux.open();
+};
+
+
 function selectLinuxFn(kind) {
     toggleLinuxFnPopover();
     if (kind === 'browser') {
@@ -32459,28 +32478,6 @@ document.addEventListener('click', function (e) {
    Headless browser v58: /bin/browser (ash) fetches through the host
    page (serial bridge, window.SahuWB) and renders with busybox awk.
    ================================================================ */
-/**
- * v51: Linux Function entries - open the terminal in a mode, or the browser
- * @param {string} kind - 'terminal', 'dash', 'busybox', 'browser'
- */
-window.SahuDistro = {
-    get: function () { return window.__sahuDistro || 'default'; },
-    /* set('alt') reboots into the Alpine virtual system, set('default') returns to Debian 12+13 */
-    set: function (d) {
-        d = (d === 'alt' || d === 'alpine') ? 'alt' : 'default';
-        if (window.selectLinuxDistro) window.selectLinuxDistro(d);
-        return d;
-    }
-};
-
-window.selectLinuxDistro = function (d) {
-    var changed = (window.__sahuDistro || "default") !== d;
-    window.__sahuDistro = d;
-    if (!window.SahuLinux) return;
-    if (changed && window.SahuLinux.reset) window.SahuLinux.reset();
-    else window.SahuLinux.open();
-};
-
 (function () {
     'use strict';
 
@@ -36612,10 +36609,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.3.2 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.4.0 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.3.2 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.4.0 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -36708,6 +36705,18 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *     - A reply that is only a raw tool directive (CALC: 1+1, SEARCH: q) is no
  *       longer shown to the user as the final answer when a repeat loop or a
  *       no-tool turn ends the run; the user sees a clear stop note instead.
+ * v3.4.0 - the three features the other two loops (apex4, Sim4) had and this one
+ *          did not, taken from the best of them:
+ *     - STALL ESCALATION (apex v3.3 step 2): 4 consecutive tool rounds that add
+ *       no new evidence raise a STALL signal (nudge, flow continues); the next
+ *       round with still no new evidence stops the run, classified 'stalled'
+ *       (stopReasonText entry + guardStop, so the verifier is skipped). v3.3.2
+ *       nudged at 4 and reset the count, so a stalled run looped to maxTurns.
+ *     - GUARDIAN_BLOCKED STOP (apex v3.3 step 2): every tool rejected by the
+ *       Guardian in 3 consecutive turns ends the run as 'guardian_blocked'
+ *       instead of looping on denials.
+ *     - DIRECTIVE-LEAK STRIP (apex v3.5.0 B5): directive lines (CALC:, SEARCH:,
+ *       THINK: ...) are stripped from the final answer before it is shown.
  *
  * DEDUP: one host app + one engine + one copy of each helper. Nothing from the
  * two donors is appended as a second loop or a second parser; every feature above
@@ -36721,7 +36730,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.3.2';
+  var VERSION = '3.4.0';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -36845,6 +36854,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   var repeatedAssistant = 0;
   var planNudges = 0;
   var noProgress = 0;
+  var stallSignalled = false;   // v3.4 stall escalation: STALL signal sent once at 4 no-fresh rounds (apex v3.3)
+  var guardianRejectStreak = 0; // v3.4 guardian_blocked: turns in a row where Guardian rejected every tool
   var parked = null;
   var stopReason = null;
   // v3.2 run state (live bubble, dedup, text mode, cost, verify pass)
@@ -38132,6 +38143,17 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     return true;
   }
   // v3.3.2 (v3 comparison report): distinguish a real reply from a bare tool line.
+  /* v3.4 directive-leak strip (apex v3.5.0 B5): the final answer must not carry tool
+     directive lines ("CALC: 1+1", a trailing "SEARCH: x"). One line per directive tag
+     from the TOOLS registry; ordinary prose lines are kept untouched. */
+  var DIRECTIVE_LEAK_RE = /^\s*(SEARCH|READ|FETCH|BROWSE|BROWSER|BROWSER_WORKER|WEB|WEBFORM|CALC|VERIFY|DATE|MEMORY|RECALL|CONVERT|READ_FILE|FIND_IN_FILES|IMGSEARCH|SCREENSHOT|YOUTUBE|WEATHER|STOCK|TRANSLATE|FX|SKILL|SKILLPACK|MCP|SHELL|DELEGATE|REMIND|CODE|CODE_MODE|SWARM|SAHUTOOL|ROUTINE|PLAN|THINK|STEP|ASK_HUMAN|BATCH_CALLS|COMPACT|FILE|GUARDIAN)\s*(\[|:)/;
+  function stripDirectiveLines(answer) {
+    var s = String(answer || '');
+    var lines = s.split('\n');
+    var kept = lines.filter(function (ln) { return !DIRECTIVE_LEAK_RE.test(ln); });
+    if (kept.length === lines.length) return s.trim();
+    return kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   function hasDirectiveShape(text) {
     var s = String(text || '').trim();
     if (!s) return true;
@@ -38450,7 +38472,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       clarify: 'waiting for the user', error: 'error', loop_detected: 'loop detected',
       repeated_tool_failure: 'repeated tool failure', no_tool_turn: 'no tool call and no final answer',
       parked: 'waiting for a human', max_cost: 'cost budget reached', zero_tool_refused: '0-tool answer refused', repeat_nudge_exhausted: 'repeat nudges exhausted',
-      hook_stop: 'stopped by a shouldContinue hook'
+      hook_stop: 'stopped by a shouldContinue hook',
+      stalled: 'no new progress - stalled', guardian_blocked: 'guardian blocked every tool'
     })[reason] || reason || 'stopped';
   }
 
@@ -38793,7 +38816,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     // apex v3 fix: the inbox is NEVER wiped at run start, so steer queued before
     // run() (api.queueSteer / followUp / inject) survives into this run.
     checkpoints = []; repeatCounts = {}; failureCounts = {}; seenCalls = {};
-    lastAssistantText = ''; repeatedAssistant = 0; planNudges = 0; noProgress = 0; parked = null; stopReason = null;
+    lastAssistantText = ''; repeatedAssistant = 0; planNudges = 0; noProgress = 0; stallSignalled = false; guardianRejectStreak = 0; parked = null; stopReason = null;
     zeroToolNudges = 0; textSwitched = false; costUsd = 0; verificationPassDone = false; lastUnparseable = [];
     startedAt = now(); runState = 'idle';
     runChatId = options.chatId || null; runChatIdAtStart = options.chatId || null; runPrompt = promptText;
@@ -38995,7 +39018,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             // Without this push the next run prompt held the user questions but never
             // the model answers, so it could not recall its own last reply.
             messages.push({ role: 'assistant', content: text });
-            answer = ans; stopReason = 'final';
+            answer = stripDirectiveLines(ans) || ans; stopReason = 'final';
             break;
           }
 
@@ -39104,6 +39127,17 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             if (/\-> ERROR|\[TOOL\] \S+ (ERROR|ended with)|already ran and FAILED/i.test(rstr)) failureCounts[key] = (failureCounts[key] || 0) + 1;
             else if (failureCounts[key]) failureCounts[key] = 0;
           });
+          // v3.4 guardian_blocked stop (apex v3.3 step 2): every tool rejected by the
+          // Guardian in 3 consecutive turns -> end the run instead of looping on denials.
+          var gRej = parts.filter(function (r) { return String(r).indexOf('Guardian REJECTED') !== -1; }).length;
+          if (parts.length && gRej === parts.length) guardianRejectStreak++; else guardianRejectStreak = 0;
+          if (guardianRejectStreak >= 3) {
+            answer = 'Stopped: Guardian blocked every tool for 3 consecutive turns (guardian_blocked). No tool was allowed to run, so the run was ended instead of looping on denials.';
+            stopReason = 'guardian_blocked';
+            log('stall', 'Guardian rejected every tool for 3 turns -> guardian_blocked');
+            emitEvent('run/guardian-blocked', { streak: guardianRejectStreak, stopReason: 'guardian_blocked' });
+            break;
+          }
           // parked (ask_human): stop and wait for the human
           var parkHit = parts.filter(function (p) { return String(p).indexOf('__MFL_PARKED__') === 0; })[0];
           if (parkHit) {
@@ -39123,17 +39157,32 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
           }
           // no-progress detection (helix v1): 4 rounds without new sources
           var newSources = parts.filter(function (r) { return /\[SEARCH/.test(r); }).length;
-          if (newSources) noProgress = 0; else noProgress++;
+          if (newSources) { noProgress = 0; stallSignalled = false; } else noProgress++;
+          /* v3.4 STALL ESCALATION (apex v3.3 step 2 - the best of the other two loops):
+             4 consecutive tool rounds that add no new evidence raise a STALL signal first
+             (a nudge, the normal flow continues); only if the next round still adds nothing
+             does the run stop, classified 'stalled'. v3.3.2 nudged at 4 and reset the count,
+             so a stalled run kept looping to the turn budget. */
+          if (noProgress >= 5) {
+            answer = 'Stopped: no new evidence for 5 consecutive tool rounds (no-progress, stalled after a stall signal). The model kept re-running tools without adding new sources, so the run was ended instead of looping.';
+            stopReason = 'stalled';
+            log('stall', 'no-progress stop after ' + noProgress + ' rounds -> stalled');
+            emitEvent('run/stall', { turns: noProgress, stopReason: 'stalled' });
+            break;
+          }
+          var stallNote = false;
+          if (noProgress >= 4 && !stallSignalled) {
+            stallSignalled = true; stallNote = true;
+            log('stall', 'STALL signal at 4 no-fresh rounds');
+            emitEvent('plan/stall', { turns: noProgress, signal: true });
+          }
           var pressure = (tools >= cfg.maxTools - 5 || turn >= cfg.maxTurns - 1 || budget.spent >= cfg.tokenBudget * 0.8);
           var open2 = plan.filter(function (p) { return !p.done; });
-          var reflect =
-            pressure ? 'BUDGET PRESSURE: write the final report now starting with ANSWER: - no more tool lines.' :
+          var reflect = stallNote
+            ? 'STALL: no new evidence for 4 consecutive tool rounds - the same sources keep coming back. Continue ONLY with a genuinely different tool or different arguments. If the next round still adds no new evidence, the run will stop as stalled. If the task is already answered, write ANSWER:.'
+            : pressure ? 'BUDGET PRESSURE: write the final report now starting with ANSWER: - no more tool lines.' :
             (open2.length ? 'RETHINK: execute the next unfinished plan step; verify load-bearing claims; then ANSWER when the plan is complete.' :
               'RETHINK: if the evidence is sufficient, write ANSWER: now; otherwise run one more small tool round.');
-          if (noProgress >= 4) {
-            reflect = 'NO NEW PROGRESS for several rounds: stop searching and either finish with ANSWER: or state clearly what is blocked.';
-            noProgress = 0;
-          }
           messages.push({ role: 'user', content:
             'FUSION RESULTS (turn ' + turn + '/' + cfg.maxTurns + '):\n' + parts.join('\n\n') +
             (lastUnparseable.length ? '\n\n[UNPARSEABLE DIRECTIVES, ignored:]\n' + lastUnparseable.map(function (u) { return '- ' + u; }).join('\n') : '') +
@@ -39150,7 +39199,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         await fireHook('postTurn', { turn: turn, reason: stopReason || 'complete' });
         if (clarify || parked || stopReason === 'hook_stop') break;
         if (answer) {
-          var guardStop = ['zero_tool_refused', 'repeated_tool_failure', 'loop_detected', 'parked', 'clarify', 'aborted', 'error', 'hook_stop', 'repeat_nudge_exhausted'].indexOf(stopReason) !== -1;
+          var guardStop = ['zero_tool_refused', 'repeated_tool_failure', 'loop_detected', 'parked', 'clarify', 'aborted', 'error', 'hook_stop', 'repeat_nudge_exhausted', 'stalled', 'guardian_blocked'].indexOf(stopReason) !== -1;
           // v3.3.2: skip the verifier only when the answer carries nothing checkable -
           // pure arithmetic (v3.3.1) or a short claim-free conversational reply (a
           // greeting, a memory recall). Numbered claims ("the value is 42") are still
@@ -39178,6 +39227,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             'Budget exhausted. Write the final answer now starting with ANSWER:, with Confidence: and Sources:.' }]));
           var frText = stripThink(fr.content || '');
           answer = matchAnswer(frText);
+          if (answer) answer = stripDirectiveLines(answer) || answer;
           if (!answer) {
             // v3.3.2 fix (v3 comparison report): a forced reply that is only a raw command
             // (e.g. "CALC: 1+1") is never shown to the user as the final answer

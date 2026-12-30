@@ -36973,10 +36973,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.5.3 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.5.5 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.5.3 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.5.5 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37192,6 +37192,21 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *     - a reply with NO tool call is the answer (base behaviour) - the run no longer
  *       ends with "Stopped: ... no usable reply (no_tool_turn)";
  *     - the live bubble cuts a directive tail glued after prose.
+ * v3.5.4:
+ *     - "MFL" is gone from everything on screen (bubble header, footer, plan card).
+ *     - parsePlan accepts the marker form the model reprints ("[~] 1. ...") and a plan
+ *       with no PLAN: header, so the PLAN box shows again; those step lines are hidden
+ *       from the bubble text.
+ *     - meta log lines ("clean prose reply accepted ...") stay out of the bubble.
+ *     - from turn 2 the thinking box sits below the answer text.
+ * v3.5.5:
+ *     - bracket-first directives ("[SEARCH best] query", "[READ] url", "[CALC] 1+1")
+ *       are normalised to SEARCH[best]: query ... so they run, and they are hidden
+ *       from the bubble and the answer like any other directive line;
+ *     - the plan parser takes "- [~] 1. ..." / "- [ ] text" (bullet + marker, number
+ *       optional) and those lines are hidden from the bubble;
+ *     - every tool call has a 45 s cap (cfg.toolTimeoutMs): a hanging source no longer
+ *       freezes the run at "running N tools..." with no answer.
  *
  * DEDUP: one host app + one engine + one copy of each helper. Nothing from the
  * two donors is appended as a second loop or a second parser; every feature above
@@ -37205,7 +37220,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.5.4';
+  var VERSION = '3.5.5';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -37281,7 +37296,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   var defaults = {
     maxTurns: 24, maxTools: 100, maxWallMs: 20 * 60 * 1000,
     compactChars: 140000, compactKeep: 8,
-    perSearch: 10, pageChars: 3500, maxBatch: 12,
+    perSearch: 10, pageChars: 3500, maxBatch: 12, toolTimeoutMs: 45000,   // v3.5.5: per-tool cap
     verify: true, verifyMax: 4, revise: true,
     swarm: true, code: true, files: true, history: true,
     nvidia: true, keyless: true, traceMax: 2000,
@@ -37365,7 +37380,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       sandbox: c.sandbox, approval: c.approval,
       nativeTools: c.nativeTools, guardian: c.guardian, tokenBudget: c.tokenBudget,
       maxCostUsd: c.maxCostUsd, verifyPass: c.verifyPass, zeroToolGuard: c.zeroToolGuard,
-      uiConfirm: c.uiConfirm, textOnly: c.textOnly, dedupReads: c.dedupReads,
+      uiConfirm: c.uiConfirm, textOnly: c.textOnly, dedupReads: c.dedupReads, toolTimeoutMs: c.toolTimeoutMs,
       allowAllSkills: c.allowAllSkills === undefined ? undefined : !!c.allowAllSkills,
       models: c.models, agentOverrides: c.agentOverrides
     });
@@ -38612,13 +38627,13 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   function stripDirectiveLines(answer) {
     /* v3.4.1: fenced code blocks are skipped - an ALL-CAPS line inside a fence
        (DATE:, STEP:, FILE:, CODE:, PLAN: ...) is code or output, not a directive. */
-    var s = String(answer || '');
+    var s = normalizeBracketDirectives(String(answer || ''));
     var lines = s.split('\n');
     var kept = [], removed = 0, inFence = false;
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
       if (/^\s*(```|~~~)/.test(ln)) { inFence = !inFence; kept.push(ln); continue; }
-      if (!inFence && (DIRECTIVE_LEAK_RE.test(ln) || bracketDirectiveOf(ln))) { removed++; continue; }
+      if (!inFence && DIRECTIVE_LEAK_RE.test(ln)) { removed++; continue; }
       kept.push(ln);
     }
     if (!removed) return s.trim();
@@ -38643,7 +38658,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     return false;
   }
   function hasDirectiveShape(text) {
-    var s = String(text || '').trim();
+    var s = normalizeBracketDirectives(String(text || '')).trim();
     if (!s) return true;
     // v58 fix: a fence is tool traffic only when it is a TOOL fence - a plain
     // python/js/markdown block is an answer, not a command (was: any ``` at
@@ -38661,11 +38676,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       if (/^\s*```/.test(_ln)) { _inFence = !_inFence; continue; }
       if (_inFence) continue;
       if (!_ln.trim()) continue;
-      var _bd = bracketDirectiveOf(_ln);
-      var _isTag = !!_bd || Object.keys(TOOLS).some(function (n) { var t = TOOLS[n].tag; return t && new RegExp('^[ \\t>*_`-]*' + t + '(?:\\s*\\[[^\\]]*\\])?\\s*:', 'i').test(_ln); });
+      var _isTag = Object.keys(TOOLS).some(function (n) { var t = TOOLS[n].tag; return t && new RegExp('^[ \\t>*_`-]*' + t + '(?:\\s*\\[[^\\]]*\\])?\\s*:', 'i').test(_ln); });
       if (_isTag) {
         _hasTag = true;
-        var _arg = _bd ? _bd.rest : _ln.replace(/^[ \t>*_`-]*[A-Za-z_]+(?:\s*\[[^\]]*\])?\s*:\s*/, '');
+        var _arg = _ln.replace(/^[ \t>*_`-]*[A-Za-z_]+(?:\s*\[[^\]]*\])?\s*:\s*/, '');
         if (_arg.split(/\s+/).filter(Boolean).length > 12) return false;
       } else return false;
     }
@@ -38695,22 +38709,29 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     return out;
   }
   function parsePlan(text) {
-    var m = String(text || '').match(/(?:^|\n)\s*PLAN\s*:\s*([\s\S]*?)(?=\n\s*(?:```|ANSWER|QUESTION|STEP|THINK|[A-Z_]{3,}\s*:)|$)/i);
-    if (!m) return [];
+    var all = String(text || '');
+    var m = all.match(/(?:^|\n)\s*PLAN\s*:\s*([\s\S]*?)(?=\n\s*(?:```|ANSWER|QUESTION|STEP|THINK|[A-Z_]{3,}\s*:)|$)/i);
+    /* v3.5.4: the model reprints the plan with the markers BEFORE the number
+       ("[~] 1. Confirm the portal"), and sometimes without a PLAN: header at all.
+       The old regex only took "1. ..." after a PLAN: line, so the plan box never
+       appeared and the step lines stayed in the bubble as raw text. */
+    var lines = m ? m[1].split('\n') : all.split('\n');
     var items = [];
-    m[1].split('\n').forEach(function (line) {
-      var mm = line.match(/^\s*(\d+)[.)]\s*(.+)$/);
-      if (mm) {
-        var raw = mm[2];
-        items.push({
-          n: parseInt(mm[1], 10),
-          text: raw.replace(/\[(x|~|!|\s)\]/gi, '').replace(/[✅☑✔]/g, '').trim(),
-          done: /\[x\]/i.test(raw) || /[✅☑✔]/.test(raw),
-          active: /\[~\]/i.test(raw),
-          blocked: /\[!\]/.test(raw)
-        });
-      }
+    lines.forEach(function (line) {
+      /* v3.5.5: "- [~] 1. ..." / "- [ ] Confirm ..." (bullet + marker, number optional) */
+      var mm = line.match(/^\s*(?:[-*\u2022]\s*)?(?:\[(x|~|!|\s)\]\s*)?(?:(\d+)[.)]\s*)?(.+)$/i);
+      if (!mm) return;
+      var mark = mm[1] || '', num = mm[2] || '', raw = mm[3] || '';
+      if (!mark && !num) return;   // a plain prose line is not a plan step
+      items.push({
+        n: num ? parseInt(num, 10) : (items.length + 1),
+        text: raw.replace(/\[(x|~|!|\s)\]/gi, '').replace(/[\u2705\u2611\u2714]/g, '').trim(),
+        done: /^x$/i.test(mark) || /\[x\]/i.test(raw) || /[\u2705\u2611\u2714]/.test(raw),
+        active: /^~$/.test(mark) || /\[~\]/.test(raw),
+        blocked: /^!$/.test(mark) || /\[!\]/.test(raw)
+      });
     });
+    if (!m && items.length < 2) return [];   // no PLAN: header and not a plan list
     return items;
   }
   function parseSteps(text) {
@@ -38772,38 +38793,34 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   /* v3.5.3 (base behaviour): a directive tag may start mid-line - the base host matches
      SEARCH[...]: anywhere in the text, not only at the start of a line. */
   var DIRECTIVE_INLINE_RE = /(?:^|[^A-Za-z0-9_])(?:SEARCH|READ|FETCH|BROWSE|BROWSER|BROWSER_WORKER|WEB|WEBFORM|CALC|VERIFY|DATE|MEMORY|RECALL|CONVERT|READ_FILE|FIND_IN_FILES|IMGSEARCH|SCREENSHOT|YOUTUBE|WEATHER|STOCK|TRANSLATE|FX|SKILL|SKILLPACK|MCP|SHELL|DELEGATE|REMIND|CODE|CODE_MODE|SWARM|SAHUTOOL|ROUTINE|PLAN|THINK|STEP|ASK_HUMAN|BATCH_CALLS|COMPACT|FILE|GUARDIAN)\s*(?:\[[^\]\n]*\])?\s*:/i;
-  /* v3.5.4 fix: a model sometimes writes a directive the other way round -
-     "[SEARCH best] query" or "[READ] url" instead of "SEARCH[best]: query".
-     extractDirectives only knew the canonical form, so that round parsed as
-     ZERO tool calls and its raw text was taken as the final answer (the model
-     could not call a tool again after round 1). Rewrite the bracket form to
-     the canonical one before parsing; the same lines are hidden from the reply. */
-  var BRACKET_DIRECTIVE_RE = /^[ \t>*_`-]*\[([A-Za-z][A-Za-z0-9_]{1,20})(?:[ \t]+([^\]\n]*))?\][ \t]*:?[ \t]*(.*)$/;
-  var _BRACKET_TAGS = null;
-  function bracketDirectiveOf(line) {
-    var m = String(line || '').match(BRACKET_DIRECTIVE_RE);
-    if (!m) return null;
-    if (!_BRACKET_TAGS) {
-      _BRACKET_TAGS = {};
-      try { Object.keys(TOOLS).forEach(function (n) { if (TOOLS[n] && TOOLS[n].tag) _BRACKET_TAGS[TOOLS[n].tag] = 1; }); } catch (e) {}
-    }
-    var tag = String(m[1]).toUpperCase();
-    if (!_BRACKET_TAGS[tag]) return null;
-    var key = String(m[2] || '').trim(), rest = String(m[3] || '').trim();
-    if (!rest) return null;
-    return { tag: tag, key: key, rest: rest };
+  /* v3.5.5: the model sometimes writes the directive bracket-first -
+     "[SEARCH best] MP Board ..." / "[READ] https://..." / "[CALC] 1+1" - instead of
+     "SEARCH[best]: ...". Those lines were neither run nor hidden. Normalise them into
+     the canonical form, so the tool runs and the line is stripped from the bubble. */
+  var _TAGSET = null;
+  function _tagSet() {
+    if (_TAGSET) return _TAGSET;
+    _TAGSET = {};
+    Object.keys(TOOLS).forEach(function (k) { if (TOOLS[k] && TOOLS[k].tag) _TAGSET[String(TOOLS[k].tag).toUpperCase()] = true; });
+    ['AGENTS', 'CODE', 'PLAN', 'THINK', 'STEP', 'BATCH_CALLS', 'CODE_MODE', 'SWARM'].forEach(function (t) { _TAGSET[t] = true; });
+    return _TAGSET;
   }
-  function normalizeBracketDirectives(text) {
-    return String(text || '').split('\n').map(function (ln) {
-      var d = bracketDirectiveOf(ln);
-      return d ? (d.tag + (d.key ? '[' + d.key + ']' : '') + ': ' + d.rest) : ln;
-    }).join('\n');
+  function normalizeBracketDirectives(t) {
+    try {
+      var set = _tagSet();
+      return String(t == null ? '' : t).replace(/^([ \t>*_`-]*)\[([A-Za-z][A-Za-z0-9_]{1,24})(?:[ \t]+([^\]\n]{1,60}))?\]\s*(.+)$/gm,
+        function (m, pre, tag, key, rest) {
+          var T = String(tag).toUpperCase();
+          if (!set[T]) return m;
+          return pre + T + (key ? '[' + String(key).trim() + ']' : '') + ': ' + rest;
+        });
+    } catch (e) { return String(t == null ? '' : t); }
   }
   function extractDirectives(text) {
     var directives = [];
     UNPARSEABLE_TMP = [];
-    var beforeAnswer = String(text || '').split(/\n\s*ANSWER\s*:/i)[0];
-    var scan = normalizeBracketDirectives(beforeAnswer.replace(/```[\s\S]*?```/g, ''));
+    var beforeAnswer = normalizeBracketDirectives(text).split(/\n\s*ANSWER\s*:/i)[0];
+    var scan = beforeAnswer.replace(/```[\s\S]*?```/g, '');
     Object.keys(TOOLS).forEach(function (name) {
       var meta = TOOLS[name];
       if (meta.tag === 'CODE' || meta.tag === 'CODE_MODE' || meta.tag === 'SWARM' || meta.fenced) return;
@@ -38936,7 +38953,17 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     var outcomeUnknown = false;
     var out;
     try {
-      out = await meta.run(args, cfg);
+      /* v3.5.5: a tool that never resolves (a search engine or a page that hangs) used
+         to freeze the run at "running N tools..." with no answer. Each call is capped. */
+      var _toolMs = Math.max(5000, Number(cfg && cfg.toolTimeoutMs) || 45000);
+      out = await Promise.race([
+        meta.run(args, cfg),
+        new Promise(function (res) {
+          setTimeout(function () {
+            res('[TOOL] ' + name + ' timed out after ' + Math.round(_toolMs / 1000) + ' s - the source did not answer. Move on or try another source.');
+          }, _toolMs);
+        })
+      ]);
     } catch (e) {
       // TOOL_OUTCOME_UNKNOWN (DSH): the executor threw without a result.
       outcomeUnknown = true;
@@ -39223,7 +39250,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       wrap.className = 'message-container message-assistant';
       wrap.id = id;
       wrap.innerHTML = '<div class="message-bubble">' +
-        '<div class="text-[10px] font-semibold text-[var(--text-secondary)] mb-1" id="anshead-' + id + '">MFL v' + VERSION + '</div>' +
+        '<div class="text-[10px] font-semibold text-[var(--text-secondary)] mb-1" id="anshead-' + id + '"></div>' +
         '<details id="trace-' + id + '" class="mfl-trace" style="display:none"></details>' +
         /* v3.4.9: the thinking box is a collapsed <details> like the base app */
         '<details class="search-round-think" id="thinkwrap-' + id + '" style="display:none"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto" id="thinklive-' + id + '"></div></details>' +
@@ -39288,7 +39315,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   }
   function liveHead(t) {
     if (!live || !live.wrap) return;
-    try { var h = live.wrap.querySelector('[id^="anshead-"]'); if (h) h.innerHTML = esc(t ? t + ' · MFL v' + VERSION : 'MFL v' + VERSION); } catch (e) {}
+    try { var h = live.wrap.querySelector('[id^="anshead-"]'); if (h) h.innerHTML = esc(t || ''); } catch (e) {}
   }
   function livePlan(items) {
     if (!live || !items || !items.length) return;
@@ -39298,7 +39325,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       var color = i.done ? '#22c55e' : i.blocked ? '#ef4444' : i.active ? '#f59e0b' : '#e2e8f0';
       return '<div style="font-size:12px;line-height:1.7;color:' + color + '">' + mark + ' ' + esc(String(i.text).slice(0, 110)) + '</div>';
     }).join('');
-    liveTrace('<div style="border:1px solid #334155;border-radius:10px;overflow:hidden;margin:6px 0"><div style="background:#1e293b;color:#e2e8f0;font-size:11px;padding:4px 10px;display:flex;justify-content:space-between"><span>MFL PLAN</span><span style="color:#94a3b8">' + done + ' of ' + items.length + ' complete</span></div><div style="background:#0f172a;padding:8px 12px">' + rows + '</div></div>');
+    liveTrace('<div style="border:1px solid #334155;border-radius:10px;overflow:hidden;margin:6px 0"><div style="background:#1e293b;color:#e2e8f0;font-size:11px;padding:4px 10px;display:flex;justify-content:space-between"><span>PLAN</span><span style="color:#94a3b8">' + done + ' of ' + items.length + ' complete</span></div><div style="background:#0f172a;padding:8px 12px">' + rows + '</div></div>');
   }
   function liveHostOf(u) {
     try { return new URL(String(u)).hostname.replace(/^www\./, ''); } catch (e) { return String(u || '').slice(0, 60); }
@@ -39345,7 +39372,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
          the per-turn model echo) are no longer mirrored into the bubble. */
       if (t === 'state' || t === 'model-error' || t === 'model-fallback' || t === 'render-error' ||
           t === 'run/start' || t === 'run/end' || t === 'mode/text' ||
-          t === 'turn/start' || t === 'turn/end' || t === 'model/response') return;
+          t === 'turn/start' || t === 'turn/end' || t === 'model/response' ||
+          t === 'answer' || t === 'guard') return;   // v3.5.4: meta lines ("clean prose reply accepted ...") stay out
       if (t === 'tool/start') { liveToolLine(entry.data && entry.data.tool, entry.data && entry.data.args); return; }
       if (t === 'tool/end') return;
       if (t === 'search') { liveSearchResult(x); return; }
@@ -39368,7 +39396,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
      that belongs to a directive line are dropped while streaming - the tool activity
      stays in the trace. Fenced code blocks are untouched. */
   function liveCleanText(text) {
-    var _src = cleanModelTokens(text);
+    var _src = normalizeBracketDirectives(cleanModelTokens(text));
     var lines = _src.split('\n');
     var out = [], inFence = false, inPlan = false, afterDir = false, jsonDepth = 0;
     var _all = _src;
@@ -39385,8 +39413,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         if (/^\s*(?:\d+[.)]|[-*+])\s+/.test(ln) || !ln.trim()) { afterDir = false; continue; }
         inPlan = false;
       }
-      /* v3.5.4: a bracket-form directive line ("[SEARCH best] query") is tool traffic, not prose. */
-      if (bracketDirectiveOf(ln)) { afterDir = true; continue; }
+      /* v3.5.4: plan step lines ("[~] 1. Confirm the portal") belong to the PLAN box */
+      if (/^\s*(?:[-*\u2022]\s*)?\[(?:x|~|!|\s)\]\s*(?:\d+[.)]\s*)?\S/.test(ln)) { afterDir = false; continue; }
       if (DIRECTIVE_LEAK_RE.test(ln)) { afterDir = true; continue; }
       if (afterDir && /^\s*https?:\/\//i.test(ln)) { afterDir = false; continue; }
       afterDir = false;
@@ -39422,7 +39450,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         else live.contentEl.textContent = '';
       }
       if (live.footEl && !live.footEl.innerHTML) {
-        live.footEl.innerHTML = '<div style="font-size:10px;opacity:.6;margin-top:4px">MFL v' + VERSION + ' · ' + esc(modeLabel || 'main') + ' · ' +
+        live.footEl.innerHTML = '<div style="font-size:10px;opacity:.6;margin-top:4px">' + esc(modeLabel || 'main') + ' · ' +
           (out ? out.turns : 0) + ' turns · ' + (out ? out.toolRuns : 0) + ' tool runs · ' + esc((out && out.callingMode) || 'native') +
           (out && out.verdict && out.verdict.verdict ? ' · ' + esc(out.verdict.verdict) : '') + '</div>';
       }
@@ -39543,6 +39571,13 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
           var res;
           var toolsOpt = (cfg.nativeTools === false || textMode) ? null : nativeSchemas();
           liveBusy('turn ' + turn + ': ' + (turn === 1 ? 'planning' : 'thinking') + '...');
+          /* v3.5.4: from turn 2 on the thinking box sits BELOW the answer text - the
+             answer from the earlier round stays on top and the new thinking runs under it. */
+          try {
+            if (turn >= 2 && live && live.thinkWrap && live.contentEl && live.contentEl.parentNode) {
+              live.contentEl.parentNode.insertBefore(live.thinkWrap, live.contentEl.nextSibling);
+            }
+          } catch (e) {}
           try {
             res = await callLane(turn === 1 ? 'planner' : 'executor', messages, {
               tools: toolsOpt,
@@ -39568,7 +39603,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
           }
           budget.record(res);
           costUsd = budget.spent / 1e6 * 2;
-          var text = cleanModelTokens(stripThink(res && res.content || ''));
+          var text = cleanModelTokens(normalizeBracketDirectives(stripThink(res && res.content || '')));
           // v3.4.9: keep this round's thinking as a collapsed trace entry (base app behaviour)
           if (live && live.turnThink && !(typeof state !== 'undefined' && state && state.thinkingBudget === 'off')) {
             liveTrace('<details class="search-round-think"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap ml-4 mt-1">' + esc(String(live.turnThink).slice(-2000)) + '</div></details>');
@@ -40098,7 +40133,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       if (finalObj.html) displayHtml += '<div class="sahu-files-row">' + finalObj.html + '</div>';
       if (typeof sahuMaybeAutoPreview === 'function') { try { sahuMaybeAutoPreview(finalText); } catch (e) {} }
       if (typeof _sahuExtractMadeSkills === 'function') { try { _sahuExtractMadeSkills(finalText); } catch (e) {} }
-      var footer = '<div style="font-size:10px;opacity:.6;margin-top:4px">MFL v' + VERSION + ' · ' + esc(modeKey || 'main') + ' · ' +
+      var footer = '<div style="font-size:10px;opacity:.6;margin-top:4px">' + esc(modeKey || 'main') + ' · ' +
         (result.turns || 0) + ' turns · ' + (result.toolRuns || 0) + ' tool runs · ' + esc(result.callingMode || 'native') +
         (result.costUsd != null ? ' · ~$' + result.costUsd.toFixed(2) : '') +
         (result.verdict && result.verdict.verdict ? ' · ' + esc(result.verdict.verdict) : '') + '</div>';

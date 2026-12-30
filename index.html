@@ -37205,7 +37205,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.5.3';
+  var VERSION = '3.5.4';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -38618,7 +38618,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
       if (/^\s*(```|~~~)/.test(ln)) { inFence = !inFence; kept.push(ln); continue; }
-      if (!inFence && DIRECTIVE_LEAK_RE.test(ln)) { removed++; continue; }
+      if (!inFence && (DIRECTIVE_LEAK_RE.test(ln) || bracketDirectiveOf(ln))) { removed++; continue; }
       kept.push(ln);
     }
     if (!removed) return s.trim();
@@ -38661,10 +38661,11 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       if (/^\s*```/.test(_ln)) { _inFence = !_inFence; continue; }
       if (_inFence) continue;
       if (!_ln.trim()) continue;
-      var _isTag = Object.keys(TOOLS).some(function (n) { var t = TOOLS[n].tag; return t && new RegExp('^[ \\t>*_`-]*' + t + '(?:\\s*\\[[^\\]]*\\])?\\s*:', 'i').test(_ln); });
+      var _bd = bracketDirectiveOf(_ln);
+      var _isTag = !!_bd || Object.keys(TOOLS).some(function (n) { var t = TOOLS[n].tag; return t && new RegExp('^[ \\t>*_`-]*' + t + '(?:\\s*\\[[^\\]]*\\])?\\s*:', 'i').test(_ln); });
       if (_isTag) {
         _hasTag = true;
-        var _arg = _ln.replace(/^[ \t>*_`-]*[A-Za-z_]+(?:\s*\[[^\]]*\])?\s*:\s*/, '');
+        var _arg = _bd ? _bd.rest : _ln.replace(/^[ \t>*_`-]*[A-Za-z_]+(?:\s*\[[^\]]*\])?\s*:\s*/, '');
         if (_arg.split(/\s+/).filter(Boolean).length > 12) return false;
       } else return false;
     }
@@ -38771,11 +38772,38 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   /* v3.5.3 (base behaviour): a directive tag may start mid-line - the base host matches
      SEARCH[...]: anywhere in the text, not only at the start of a line. */
   var DIRECTIVE_INLINE_RE = /(?:^|[^A-Za-z0-9_])(?:SEARCH|READ|FETCH|BROWSE|BROWSER|BROWSER_WORKER|WEB|WEBFORM|CALC|VERIFY|DATE|MEMORY|RECALL|CONVERT|READ_FILE|FIND_IN_FILES|IMGSEARCH|SCREENSHOT|YOUTUBE|WEATHER|STOCK|TRANSLATE|FX|SKILL|SKILLPACK|MCP|SHELL|DELEGATE|REMIND|CODE|CODE_MODE|SWARM|SAHUTOOL|ROUTINE|PLAN|THINK|STEP|ASK_HUMAN|BATCH_CALLS|COMPACT|FILE|GUARDIAN)\s*(?:\[[^\]\n]*\])?\s*:/i;
+  /* v3.5.4 fix: a model sometimes writes a directive the other way round -
+     "[SEARCH best] query" or "[READ] url" instead of "SEARCH[best]: query".
+     extractDirectives only knew the canonical form, so that round parsed as
+     ZERO tool calls and its raw text was taken as the final answer (the model
+     could not call a tool again after round 1). Rewrite the bracket form to
+     the canonical one before parsing; the same lines are hidden from the reply. */
+  var BRACKET_DIRECTIVE_RE = /^[ \t>*_`-]*\[([A-Za-z][A-Za-z0-9_]{1,20})(?:[ \t]+([^\]\n]*))?\][ \t]*:?[ \t]*(.*)$/;
+  var _BRACKET_TAGS = null;
+  function bracketDirectiveOf(line) {
+    var m = String(line || '').match(BRACKET_DIRECTIVE_RE);
+    if (!m) return null;
+    if (!_BRACKET_TAGS) {
+      _BRACKET_TAGS = {};
+      try { Object.keys(TOOLS).forEach(function (n) { if (TOOLS[n] && TOOLS[n].tag) _BRACKET_TAGS[TOOLS[n].tag] = 1; }); } catch (e) {}
+    }
+    var tag = String(m[1]).toUpperCase();
+    if (!_BRACKET_TAGS[tag]) return null;
+    var key = String(m[2] || '').trim(), rest = String(m[3] || '').trim();
+    if (!rest) return null;
+    return { tag: tag, key: key, rest: rest };
+  }
+  function normalizeBracketDirectives(text) {
+    return String(text || '').split('\n').map(function (ln) {
+      var d = bracketDirectiveOf(ln);
+      return d ? (d.tag + (d.key ? '[' + d.key + ']' : '') + ': ' + d.rest) : ln;
+    }).join('\n');
+  }
   function extractDirectives(text) {
     var directives = [];
     UNPARSEABLE_TMP = [];
     var beforeAnswer = String(text || '').split(/\n\s*ANSWER\s*:/i)[0];
-    var scan = beforeAnswer.replace(/```[\s\S]*?```/g, '');
+    var scan = normalizeBracketDirectives(beforeAnswer.replace(/```[\s\S]*?```/g, ''));
     Object.keys(TOOLS).forEach(function (name) {
       var meta = TOOLS[name];
       if (meta.tag === 'CODE' || meta.tag === 'CODE_MODE' || meta.tag === 'SWARM' || meta.fenced) return;
@@ -39357,6 +39385,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         if (/^\s*(?:\d+[.)]|[-*+])\s+/.test(ln) || !ln.trim()) { afterDir = false; continue; }
         inPlan = false;
       }
+      /* v3.5.4: a bracket-form directive line ("[SEARCH best] query") is tool traffic, not prose. */
+      if (bracketDirectiveOf(ln)) { afterDir = true; continue; }
       if (DIRECTIVE_LEAK_RE.test(ln)) { afterDir = true; continue; }
       if (afterDir && /^\s*https?:\/\//i.test(ln)) { afterDir = false; continue; }
       afterDir = false;

@@ -36973,10 +36973,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.5.2 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.5.3 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.5.2 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.5.3 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37183,6 +37183,15 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *       categories / single engines when best does not answer the query.
  *     - the Exa key bar is gone from Settings > Search Engines (keyless MCP); the
  *       TinyFish key bar stays.
+ * v3.5.3 (from the base host):
+ *     - the gateway control tokens ("<|message|>", "[awaiting]", "[Tool results
+ *       pending]") are cleaned out of the model text; they were shown raw and glued
+ *       directive lines together so nothing parsed;
+ *     - a directive tag may start mid-line now (the base matches SEARCH[...]: anywhere),
+ *       so a glued "12103549SEARCH[best]: ..." runs;
+ *     - a reply with NO tool call is the answer (base behaviour) - the run no longer
+ *       ends with "Stopped: ... no usable reply (no_tool_turn)";
+ *     - the live bubble cuts a directive tail glued after prose.
  *
  * DEDUP: one host app + one engine + one copy of each helper. Nothing from the
  * two donors is appended as a second loop or a second parser; every feature above
@@ -37196,7 +37205,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.5.2';
+  var VERSION = '3.5.3';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -38746,6 +38755,22 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   // known tag whose arguments cannot be parsed is reported back (unparseable)
   // instead of being dropped silently; lines after ANSWER: are the answer.
   var UNPARSEABLE_TMP = [];
+  /* v3.5.3: the keyless DeepSeek/LLM7 gateway writes its control tokens and placeholder
+     markers into the text ("<|message|>", "[awaiting]", "[awaiting tool results]",
+     "[Tool results pending]"). They were shown raw in the bubble and they broke the
+     directive parse because the tag ended up glued after the token. */
+  function cleanModelTokens(t) {
+    return String(t == null ? '' : t)
+      .replace(/<\|[^|\n>]{0,40}\|>/g, '\n')
+      .replace(/\[\s*awaiting[^\]\n]*\]/gi, '\n')
+      .replace(/\[\s*tool results? pending\s*\]/gi, '\n')
+      .replace(/[ \t]{2,}/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+  /* v3.5.3 (base behaviour): a directive tag may start mid-line - the base host matches
+     SEARCH[...]: anywhere in the text, not only at the start of a line. */
+  var DIRECTIVE_INLINE_RE = /(?:^|[^A-Za-z0-9_])(?:SEARCH|READ|FETCH|BROWSE|BROWSER|BROWSER_WORKER|WEB|WEBFORM|CALC|VERIFY|DATE|MEMORY|RECALL|CONVERT|READ_FILE|FIND_IN_FILES|IMGSEARCH|SCREENSHOT|YOUTUBE|WEATHER|STOCK|TRANSLATE|FX|SKILL|SKILLPACK|MCP|SHELL|DELEGATE|REMIND|CODE|CODE_MODE|SWARM|SAHUTOOL|ROUTINE|PLAN|THINK|STEP|ASK_HUMAN|BATCH_CALLS|COMPACT|FILE|GUARDIAN)\s*(?:\[[^\]\n]*\])?\s*:/i;
   function extractDirectives(text) {
     var directives = [];
     UNPARSEABLE_TMP = [];
@@ -38754,7 +38779,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     Object.keys(TOOLS).forEach(function (name) {
       var meta = TOOLS[name];
       if (meta.tag === 'CODE' || meta.tag === 'CODE_MODE' || meta.tag === 'SWARM' || meta.fenced) return;
-      var re = new RegExp('(?:^|\\n)[ \\t>*_`-]*' + meta.tag + '(?:\\s*\\[([^\\]]*)\\])?\\s*:\\s*([^\\n]+)', 'gi');
+      var re = new RegExp('(?:^|[^A-Za-z0-9_])[ \\t>*_`-]*' + meta.tag + '(?:\\s*\\[([^\\]]*)\\])?\\s*:\\s*([^\\n]+)', 'gi');
       var m;
       while ((m = re.exec(scan)) !== null) {
         var args = meta.parse(m[2], m[1]);
@@ -38763,7 +38788,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       }
     });
     // apex v3 one-line code directive: CODE: python: <code> | CODE: js: <code> | CODE: linux: <cmd>
-    var cm, cmRe = /(?:^|\n)[ \t>*_`-]*CODE\s*:\s*(?:(python|js|javascript|linux|sh|bash)\s*:\s*)?([^\n]+)/gi;
+    var cm, cmRe = /(?:^|[^A-Za-z0-9_])[ \t>*_`-]*CODE\s*:\s*(?:(python|js|javascript|linux|sh|bash)\s*:\s*)?([^\n]+)/gi;
     while ((cm = cmRe.exec(scan)) !== null) {
       var lang = String(cm[1] || 'js').toLowerCase();
       if (!String(cm[2] || '').trim()) { UNPARSEABLE_TMP.push('CODE: needs code'); continue; }
@@ -38771,7 +38796,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       else directives.push({ tool: 'code', args: { lang: lang === 'javascript' ? 'js' : lang, code: cm[2].trim() }, parallel: false });
     }
     // apex v3 one-line swarm: AGENTS: <objective> -> one worker block through the same swarm executor
-    var am, agRe = /(?:^|\n)[ \t>*_`-]*AGENTS\s*:\s*([^\n]+)/gi;
+    var am, agRe = /(?:^|[^A-Za-z0-9_])[ \t>*_`-]*AGENTS\s*:\s*([^\n]+)/gi;
     while ((am = agRe.exec(scan)) !== null) {
       var obj = am[1].trim();
       if (obj) directives.push({ tool: 'swarm', args: { text: '```sahu_agents\n' + JSON.stringify({ plan: obj, tasks: [{ id: 'w1', role: 'general', objective: obj }] }) + '\n```' }, parallel: false });
@@ -39315,14 +39340,18 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
      that belongs to a directive line are dropped while streaming - the tool activity
      stays in the trace. Fenced code blocks are untouched. */
   function liveCleanText(text) {
-    var lines = String(text == null ? '' : text).split('\n');
+    var _src = cleanModelTokens(text);
+    var lines = _src.split('\n');
     var out = [], inFence = false, inPlan = false, afterDir = false, jsonDepth = 0;
-    var _all = String(text == null ? '' : text);
+    var _all = _src;
     var _depth = function (s) { var d = 0; for (var k = 0; k < s.length; k++) { var c = s.charAt(k); if (c === '{' || c === '[') d++; else if (c === '}' || c === ']') d--; } return d; };
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
       if (/^\s*(```|~~~)/.test(ln)) { inFence = !inFence; inPlan = false; afterDir = false; out.push(ln); continue; }
       if (inFence) { out.push(ln); continue; }
+      /* v3.5.3: a directive tag glued after prose on the same line - cut the tail */
+      var _cut = ln.search(DIRECTIVE_INLINE_RE);
+      if (_cut > 0) { ln = ln.slice(0, _cut + 1).trim(); if (!ln) { afterDir = true; continue; } }
       if (/^\s*PLAN\s*:/.test(ln)) { inPlan = true; afterDir = false; continue; }
       if (inPlan) {
         if (/^\s*(?:\d+[.)]|[-*+])\s+/.test(ln) || !ln.trim()) { afterDir = false; continue; }
@@ -39509,7 +39538,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
           }
           budget.record(res);
           costUsd = budget.spent / 1e6 * 2;
-          var text = stripThink(res && res.content || '');
+          var text = cleanModelTokens(stripThink(res && res.content || ''));
           // v3.4.9: keep this round's thinking as a collapsed trace entry (base app behaviour)
           if (live && live.turnThink && !(typeof state !== 'undefined' && state && state.thinkingBudget === 'off')) {
             liveTrace('<details class="search-round-think"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap ml-4 mt-1">' + esc(String(live.turnThink).slice(-2000)) + '</div></details>');
@@ -39668,6 +39697,16 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             calls = batchCalls.concat(directives);
           }
           if (!calls.length) {
+            /* v3.5.3 (base behaviour): a reply with no tool call IS the answer - the base
+               host takes the text as the final answer and never ends with "no usable
+               reply". Directive lines, a PLAN block and JSON dumps are stripped first. */
+            var _noToolAns = liveCleanText(text).trim();
+            if (_noToolAns) {
+              answer = _noToolAns;
+              stopReason = 'final';
+              log('answer', 'no tool call in the reply - the text is the answer');
+              break;
+            }
             if (!nudged) {
               nudged = true;
               messages.push({ role: 'user', content:
@@ -39675,7 +39714,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
                 'You must either use a tool line (or a native tool call) or write ANSWER:. If the task is already done, write ANSWER: now.' });
               continue;
             }
-            // v3.3.2 fix (v3 comparison report): never end a run by showing the raw command
+            // nothing usable at all (empty, or only directive lines)
             if (hasDirectiveShape(text)) {
               answer = 'Stopped: the assistant could not turn the tool command into a final answer (no usable reply, loop detected). The command was: ' + clip(text, 120);
             } else {

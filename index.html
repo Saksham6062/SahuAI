@@ -11230,7 +11230,12 @@ function renderModelSelector() {
             if (['pollinations', 'kilo', 'ovh', 'llm7'].indexOf(key) !== -1) return false;  // v82: hidden inside saksham
             const k = localStorage.getItem(provider && provider.keyName ? provider.keyName : '');
             if (k && String(k).trim()) return true;
-            return !!localStorage.getItem('sahu_' + key + '_key');
+            if (localStorage.getItem('sahu_' + key + '_key')) return true;
+            /* v3.5.0: a provider the user switched ON in Settings > Providers is shown
+               even without a key saved on this device - Nvidia has the built-in key
+               (v3.4.5) and other providers get their key later. The old key-only test
+               hid them, so "Use this provider" looked like it did nothing. */
+            return (state.activeProviders || []).indexOf(key) !== -1;
         } catch (e) { return false; }
     };
     let html = '';
@@ -19236,7 +19241,7 @@ async function runSearchMode(fullPrompt, container, chatId, displayMode) {
             // v5.6d: keep a plain, collapsed copy of this round's thinking
             const _roundThink = (res.thinking || '').trim();
             if (_roundThink && state.thinkingBudget !== 'off') {
-                addTrace(`<details class="search-round-think"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking - round ${turn}</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap ml-4 mt-1">${escapeHtml(_roundThink.slice(-2000))}</div></details>`);
+                addTrace(`<details class="search-round-think"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap ml-4 mt-1">${escapeHtml(_roundThink.slice(-2000))}</div></details>`);
             }
             if (liveThink) liveThink.textContent = '';
 
@@ -36968,10 +36973,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.4.7 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.5.0 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.4.7 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.5.0 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37142,6 +37147,25 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  * v3.4.7 - i686 upgrade: the Debian 13.8 userland is the i386 port built for i686
  *       and the kernel is 6.1.0-50-686, so the labels now say i686 (skill description,
  *       VM block comment, DEF_LABEL) and the rootfs init banner prints i686.
+ * v3.4.8 - live bubble shows tool activity, not the tool protocol:
+ *     - liveCleanText() strips directive lines (SEARCH:, BROWSE:, PLAN: ...), the
+ *       numbered steps of a PLAN block and a bare URL after a directive line before
+ *       the live bubble paints the streamed reply (fenced code is untouched).
+ *     - the Agent trace is open during the run and the busy line names the tools
+ *       that are running ("running 4 tools: SEARCH, SEARCH, BROWSE, BROWSE").
+ * v3.4.9 - three features taken from the base host:
+ *     - the thinking box is a collapsed <details> ("Thinking") and each round's
+ *       thinking is kept as a collapsed "Thinking - round N" entry in the trace;
+ *     - native tool calls inherit the tool's parallel flag, so several calls in one
+ *       turn run together (Promise.all) - text directives already did;
+ *     - search keys: the prompt carries the engine + CATEGORY menu
+ *       (SEARCH[social]: ... runs every enabled engine in that category) and the
+ *       search tool description says a key may be an engine or a category.
+ * v3.5.0:
+ *     - Model sheet: a provider switched on in Settings > Providers is listed even
+ *       without a stored key (Nvidia uses the built-in key) - it used to be hidden,
+ *       so adding a provider looked like it did nothing.
+ *     - the trace thinking entry is labelled "Thinking" (no "round N").
  *
  * DEDUP: one host app + one engine + one copy of each helper. Nothing from the
  * two donors is appended as a second loop or a second parser; every feature above
@@ -37155,7 +37179,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.4.7';
+  var VERSION = '3.5.0';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -37678,8 +37702,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 
   var TOOLS = {
     search: { tag: 'SEARCH', sideEffect: false, parallel: true, argsDesc: '[engines] <query>',
-      desc: 'Web search across host engines (one engine per line; lines run in parallel).',
-      props: { query: { type: 'string', description: 'Search query' }, engines: { type: 'array', items: { type: 'string' }, description: 'Optional engine list' } },
+      desc: 'Web search across host engines - key = one engine OR one category (social, standard, privacy, productivity, other, best); one key per line, lines run in parallel.',
+      props: { query: { type: 'string', description: 'Search query' }, engines: { type: 'array', items: { type: 'string' }, description: 'Engine or category keys (e.g. ["wikipedia"], ["social"]); omit for the enabled set' } },
       required: ['query'],
       parse: function (line, bracket) {
         var q = String(line || '').replace(/[*`]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
@@ -38476,6 +38500,29 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   // ------------------------------------------------------------------
   // protocol + parsing
   // ------------------------------------------------------------------
+  /* v3.4.9: the search-key menu the base app gives the model - engine keys AND the
+     category keys (a category runs every enabled engine in it). */
+  function searchKeyMenu() {
+    try {
+      if (typeof SEARCH_ENGINE_CATEGORIES === 'undefined' || typeof SEARCH_ENGINES_CONFIG === 'undefined') return '';
+      var st = (typeof state !== 'undefined' && state) ? state : {};
+      var allKeys = Object.keys(SEARCH_ENGINES_CONFIG).concat((st.customSearchEngines || []).map(function (e) { return e.id; }));
+      var raw = (st.activeSearchEngines || []).filter(function (k) { return k !== '__none__'; });
+      var none = (st.activeSearchEngines || []).indexOf('__none__') !== -1;
+      var on = {};
+      (none ? [] : (raw.length ? raw : allKeys)).forEach(function (k) { on[k] = true; });
+      var cats = [], lines = [];
+      Object.keys(SEARCH_ENGINE_CATEGORIES).forEach(function (cat) {
+        var ks = SEARCH_ENGINE_CATEGORIES[cat].filter(function (k) { return on[k]; });
+        if (!ks.length) return;
+        cats.push(cat);
+        lines.push('  - ' + cat + ' (' + ((typeof SEARCH_CATEGORY_NAMES !== 'undefined' && SEARCH_CATEGORY_NAMES[cat]) || cat) + '): ' + ks.join(', '));
+      });
+      if (!cats.length) return 'No search engine is enabled in Settings right now - do not write SEARCH lines.';
+      return 'SEARCH KEYS - SEARCH[key]: <query>. key = ONE engine or ONE category (a category runs every enabled engine in it). ' +
+        'Several separate SEARCH lines run IN PARALLEL: fan out with different keys (categories + single engines) and reworded queries.\n' + lines.join('\n');
+    } catch (e) { return ''; }
+  }
   function protocolPrompt(c, textMode) {
     var sel = getModels();
     var modelName = sel.length ? modelLabel(sel[0]) : 'auto (NVIDIA + keyless)';
@@ -38498,6 +38545,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       (textMode ? 'TOOLS (TEXT MODE: no tools array is sent to this model; one directive per line; independent lines run in parallel):' +
         'native tool calls are also accepted when the model supports them):' : 'TOOLS (one directive per line; independent lines run in parallel; native tool calls are also accepted when the model supports them):'),
       toolLines,
+      searchKeyMenu(),
       '- STEP: <n>  (mark plan item done)',
       '- THINK: <short private note>  (not shown to the user)',
       '- QUESTION: <what you need from the user>  (only if the task is truly unanswerable; then stop)',
@@ -39053,7 +39101,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   // apex v3.1 TEXT MODE: the system text that replaces the tools array for models that cannot do native calls
   var TEXT_MODE_SYSTEM = [
     'TEXT MODE: this model cannot use native function calls, so use TEXT DIRECTIVES instead - one directive per line, in this reply. No tools array is sent.',
-    'SEARCH: <query> | SEARCH[engine]: <query> - web search (several SEARCH lines run in parallel)',
+    'SEARCH: <query> | SEARCH[engine-or-category]: <query> - web search; key = ONE engine or ONE category (e.g. SEARCH[social]: ... runs every enabled engine in it); several SEARCH lines run in parallel',
     'READ: <url> | FETCH: <url> | BROWSE: <url> | WEB: <url> - page text | raw HTML | page summary | text browser',
     'CALC: <expression> | DATE: [timezone] | CONVERT: <expr> | VERIFY: <key claim>',
     'RECALL: <query> (memory) | MEMORY: <note> (save a fact) | MEMORY: - <note> (forget) | MEMORY: list',
@@ -39100,7 +39148,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       wrap.innerHTML = '<div class="message-bubble">' +
         '<div class="text-[10px] font-semibold text-[var(--text-secondary)] mb-1" id="anshead-' + id + '">MFL v' + VERSION + '</div>' +
         '<details id="trace-' + id + '" class="mfl-trace" style="display:none"></details>' +
-        '<div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto" id="thinklive-' + id + '"></div>' +
+        /* v3.4.9: the thinking box is a collapsed <details> like the base app */
+        '<details class="search-round-think" id="thinkwrap-' + id + '" style="display:none"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-36 overflow-y-auto" id="thinklive-' + id + '"></div></details>' +
         '<div class="text-sm" id="busy-' + id + '"></div>' +
         '<div class="text-sm whitespace-pre-wrap break-words" id="content-' + id + '"></div>' +
         '<div id="foot-' + id + '"></div>' +
@@ -39109,7 +39158,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       container.scrollTop = container.scrollHeight;
       var q = function (s) { return wrap.querySelector(s); };
       live = { id: id, container: container, wrap: wrap, chatId: chatId || null, used: false,
-        traceEl: q('#trace-' + id), thinkEl: q('#thinklive-' + id), busyEl: q('#busy-' + id), contentEl: q('#content-' + id), footEl: q('#foot-' + id) };
+        traceEl: q('#trace-' + id), thinkEl: q('#thinklive-' + id), thinkWrap: q('#thinkwrap-' + id), turnThink: '', busyEl: q('#busy-' + id), contentEl: q('#content-' + id), footEl: q('#foot-' + id) };
       live.onToken = function (full, think) {
         try {
           /* v3.4.6: render the streamed text as markdown while it arrives (throttled at
@@ -39119,7 +39168,11 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             var _pt = Date.now();
             if (!live.paintAt || _pt - live.paintAt > 120) { live.paintAt = _pt; livePaint(stripThink(full)); }
           }
-          if (live.thinkEl && think && !(typeof state !== 'undefined' && state && state.thinkingBudget === 'off')) live.thinkEl.textContent = String(think).slice(-1500);
+          if (live.thinkEl && think && !(typeof state !== 'undefined' && state && state.thinkingBudget === 'off')) {
+            live.thinkEl.textContent = String(think).slice(-1500);
+            live.turnThink = String(think);
+            if (live.thinkWrap) live.thinkWrap.style.display = '';
+          }
           if (live.container) live.container.scrollTop = live.container.scrollHeight;
         } catch (e) {}
       };
@@ -39135,12 +39188,21 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       if (live.traceEl.getAttribute('data-open') !== 'yes') {
         live.traceEl.style.display = '';
         live.traceEl.insertAdjacentHTML('afterbegin',
-          '<summary style="cursor:pointer;font-size:10px;color:var(--text-secondary);padding:2px 0">Agent trace (click to expand)</summary>');
+          '<summary style="cursor:pointer;font-size:10px;color:var(--text-secondary);padding:2px 0">Agent trace (click to collapse)</summary>');
         live.traceEl.setAttribute('data-open', 'yes');
-        live.traceEl.open = false;
+        live.traceEl.open = true;   // v3.4.8: tool activity is what the bubble shows while the run works
       }
       live.traceEl.insertAdjacentHTML('beforeend', '<div class="text-[11px] leading-4 text-[var(--text-secondary)] mb-0.5">' + html + '</div>');
       if (live.container) live.container.scrollTop = live.container.scrollHeight;
+    } catch (e) {}
+  }
+  /* v3.4.9: clear and collapse the live thinking box (the round's thinking is kept
+     as a collapsed "Thinking - round N" entry in the trace, like the base app). */
+  function liveThinkClear() {
+    if (!live) return;
+    try {
+      if (live.thinkEl) live.thinkEl.textContent = '';
+      if (live.thinkWrap) { live.thinkWrap.open = false; live.thinkWrap.style.display = 'none'; }
     } catch (e) {}
   }
   function liveBusy(t) {
@@ -39178,11 +39240,34 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   /* v3.4.3: show the accepted answer as rendered markdown in the live bubble at once
      (during the verify / revise pass the bubble used to keep the raw streamed text,
      so a long verification left the user looking at unreadable ** and | symbols). */
+  /* v3.4.8: the live bubble shows the reply, never the tool protocol. Directive lines
+     (SEARCH:, BROWSE:, PLAN: ...), the numbered steps of a PLAN block and a bare URL
+     that belongs to a directive line are dropped while streaming - the tool activity
+     stays in the trace. Fenced code blocks are untouched. */
+  function liveCleanText(text) {
+    var lines = String(text == null ? '' : text).split('\n');
+    var out = [], inFence = false, inPlan = false, afterDir = false;
+    for (var i = 0; i < lines.length; i++) {
+      var ln = lines[i];
+      if (/^\s*(```|~~~)/.test(ln)) { inFence = !inFence; inPlan = false; afterDir = false; out.push(ln); continue; }
+      if (inFence) { out.push(ln); continue; }
+      if (/^\s*PLAN\s*:/.test(ln)) { inPlan = true; afterDir = false; continue; }
+      if (inPlan) {
+        if (/^\s*(?:\d+[.)]|[-*+])\s+/.test(ln) || !ln.trim()) { afterDir = false; continue; }
+        inPlan = false;
+      }
+      if (DIRECTIVE_LEAK_RE.test(ln)) { afterDir = true; continue; }
+      if (afterDir && /^\s*https?:\/\//i.test(ln)) { afterDir = false; continue; }
+      afterDir = false;
+      out.push(ln);
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
   function livePaint(text) {
     if (!live || !live.contentEl) return;
     try {
-      var md = String(text == null ? '' : text);
-      if (!md.trim()) return;
+      var md = liveCleanText(text);
+      if (!md.trim()) { live.contentEl.innerHTML = ''; return; }
       live.contentEl.innerHTML = '<div class="prose max-w-none text-sm message-content">' +
         (typeof formatMarkdown === 'function' ? formatMarkdown(md) : esc(md)) + '</div>';
     } catch (e) {}
@@ -39344,6 +39429,12 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
           budget.record(res);
           costUsd = budget.spent / 1e6 * 2;
           var text = stripThink(res && res.content || '');
+          // v3.4.9: keep this round's thinking as a collapsed trace entry (base app behaviour)
+          if (live && live.turnThink && !(typeof state !== 'undefined' && state && state.thinkingBudget === 'off')) {
+            liveTrace('<details class="search-round-think"><summary class="cursor-pointer text-[11px] text-[var(--text-secondary)]"><i class="fas fa-brain text-amber-500 mr-1"></i>Thinking</summary><div class="text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap ml-4 mt-1">' + esc(String(live.turnThink).slice(-2000)) + '</div></details>');
+          }
+          liveThinkClear();
+          if (live) live.turnThink = '';
           log('model/response', 'turn ' + turn + ' [' + (res.lane || 'executor') + '] ' + (res.model ? res.model.provider + '/' + res.model.modelId : '') +
             (res.native ? ' (native tools)' : '') + ': ' + text.length + ' chars');
           liveHead(res.model ? modelLabel(res.model) : '');
@@ -39466,7 +39557,12 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
           var parts = [];
           lastUnparseable = [];
           if (res && Array.isArray(res.toolCalls) && res.toolCalls.length) {
-            calls = res.toolCalls.map(function (c) { return { tool: String(c.name || '').toLowerCase(), args: c.args || {} }; });
+            calls = res.toolCalls.map(function (c) {
+              var _n = String(c.name || '').toLowerCase();
+              /* v3.4.9: native tool calls inherit the tool's parallel flag - several
+                 calls in one turn run together (Promise.all), like the base app. */
+              return { tool: _n, args: c.args || {}, parallel: !!(TOOLS[_n] && TOOLS[_n].parallel) };
+            });
           } else {
             var directives = extractDirectives(text);
             var batch = matchBatch(text);
@@ -39539,6 +39635,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             messages.push({ role: 'user', content: '[REPEAT] The identical tool call was blocked after 3 repeats and its plan step was marked [!]. Re-plan: use a different tool or different arguments, or answer with ANSWER:.' });
             continue;
           }
+          // v3.4.8: the bubble shows the tool activity (the directive lines are hidden)
+          liveBusy('running ' + kept.length + ' tool' + (kept.length === 1 ? '' : 's') + ': ' +
+            kept.slice(0, 4).map(function (c) { return (TOOLS[c.tool] && TOOLS[c.tool].tag) || c.tool; }).join(', ') +
+            (kept.length > 4 ? ' +' + (kept.length - 4) : ''));
           (await runDirectives(kept)).forEach(function (o) { parts.push(clip(o, 1200)); });
           tools += kept.length;
           liveTools = tools; liveSteps++;

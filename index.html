@@ -7578,14 +7578,8 @@ body[data-ui-scheme="green"] .message-bubble { max-width: 95%; }
                         </div>
                         <input type="password" id="tinyfishKeyInput" placeholder="Paste your free key from agent.tinyfish.ai/api-keys" class="api-key-input" onchange="saveTinyfishKey(this.value)">
                     </div>
-                    <!-- v12: Exa needs a key (keyless calls return 402) -->
-                    <div class="api-key-item" style="margin:0 0 12px 0;">
-                        <div class="api-key-header">
-                            <span class="provider-icon">🔎</span>
-                            <span class="api-key-provider">Exa Search (key optional - MCP runs keyless)</span>
-                        </div>
-                        <input type="password" id="exaKeyInput" placeholder="Paste your Exa API key (exa.ai)" class="api-key-input" onchange="saveExaKey(this.value)">
-                    </div>
+                    <!-- v3.5.2: the Exa key bar was removed - Exa runs through its keyless MCP
+                         (mcp.exa.ai/mcp); the TinyFish key bar below is kept. -->
                     <div id="searchEngineList" class="search-engines-list">
     </div>
                     
@@ -8914,12 +8908,16 @@ const SEARCH_ENGINE_CATEGORIES = {
     // SEARCH[social] / SEARCH[standard] / SEARCH[privacy] etc. keep working
     // exactly as before (the settings list just renders them once, under
     // Best - see the _rendered dedupe in renderSearchEngines).
-    best: ['tinyfish', 'keenable', 'exa', 'firecrawl', 'tavily', 'tavily_extract', 'commons', 'openverse', 'duckduckgo_lite', 'wikipedia', 'facebook', 'youtube', 'instagram'],
+    /* v3.5.2: 'best' = the keyless direct engines the model should try FIRST in a
+       normal chat - keenable, exa, firecrawl, tavily, tavily_extract, ddg_ia,
+       wikipedia, youtube, commons, openverse - plus the old SearXNG members.
+       tinyfish moved to 'other' (it needs a free key now). */
+    best: ['keenable', 'exa', 'firecrawl', 'tavily', 'tavily_extract', 'ddg_ia', 'wikipedia', 'youtube', 'commons', 'openverse', 'duckduckgo_lite', 'facebook', 'instagram'],
     social: ['reddit', 'facebook', 'instagram', 'twitter', 'youtube'],
     privacy: ['duckduckgo_lite', 'duckduckgo', 'brave', 'startpage'],
     standard: ['tinyfish', 'google', 'bing', 'yahoo', 'baidu', 'yandex'],
     productivity: ['wikipedia', 'grokipedia', 'ernie', 'github', 'linkedin'],
-    other: ['openlibrary', 'crossref', 'wikidata', 'arxiv', 'dictionary', 'keenable', 'exa', 'firecrawl', 'commons', 'openverse']
+    other: ['openlibrary', 'crossref', 'wikidata', 'arxiv', 'dictionary', 'keenable', 'exa', 'firecrawl', 'commons', 'openverse', 'tinyfish']
 };
 const SEARCH_CATEGORY_NAMES = { best: '⭐ Best (no SearXNG - direct)', social: 'Social Media', privacy: 'Privacy search engines', standard: 'Standard search engines', productivity: 'Productivity', other: 'Other' };
 
@@ -17391,7 +17389,9 @@ function buildSearchLoopPrompt() {
     const has = (id) => (state.enabledSkills || []).includes(id);
     const lines = [];
     lines.push('AUTONOMOUS LOOP PROTOCOL (Kimi x MiniMax hybrid) - you are a real agent, not a chatbot: Round 1: START your reply with "PLAN:" followed by 3-6 numbered steps for this request, then IMMEDIATELY begin step 1 in the SAME message with the tool lines below. Every later round: execute the NEXT unfinished step with tools, and reprint your plan with finished steps marked [x] and the current step marked [~]. KEEP GOING until the goal is genuinely met (Kimi rule): if results are thin, empty or conflicting, fan out WIDER next round - different engines/categories, reworded queries, READ/FETCH the promising pages, more CALC/DATE verification. Only when every step is done and cross-checked, write the final reply starting with ANSWER: (mention the sources you used). If a tool fails or its results stay thin, mark that step [!] in your reprinted plan and adjust it instead of repeating the identical call (OpenManus re-plan rule). You may think between tools in THINK: lines (private notes; never include them in the final ANSWER). You may schedule recurring follow-ups with ROUTINE[every 30m]: instruction or ROUTINE[daily 09:00]: instruction lines. If the request needs no tools at all (greeting, pure opinion, simple chat), skip PLAN and answer directly.');
-    lines.push('SEARCH[key]: <query> - run ONE web search. The key is ONE engine (e.g. SEARCH[wikipedia]: ...) or ONE whole CATEGORY (e.g. SEARCH[social]: ... runs EVERY enabled engine of that category). To use several engines/categories, output several SEPARATE SEARCH lines (one key per line) - they all run IN PARALLEL. A bare SEARCH: <query> line (no key) runs EVERY engine Fast Search is configured with (wikipedia, tinyfish, keenable, exa, youtube, duckduckgo_lite, twitter - limited to the ones the user has enabled). SEARCH[tavily]: <query> runs Tavily keyless web search and SEARCH[tavily_extract]: <query or URL list> pulls full page text via Tavily Extract keyless (give it URLs to read whole pages) with the full loop and all tools, so keep iterating across rounds - web search is ALWAYS available and can never be turned off. In research mode a bare SEARCH widens into more engines; for anything beyond the fast set, name the key explicitly (SEARCH[google]: ...).');
+    lines.push('SEARCH[key]: <query> - run ONE web search. The key is ONE engine (e.g. SEARCH[wikipedia]: ...) or ONE whole CATEGORY (e.g. SEARCH[social]: ... runs EVERY enabled engine of that category). To use several engines/categories, output several SEPARATE SEARCH lines (one key per line) - they all run IN PARALLEL. A bare SEARCH: <query> line (no key) runs EVERY engine Fast Search is configured with (wikipedia, tinyfish, keenable, exa, youtube, duckduckgo_lite, twitter - limited to the ones the user has enabled). SEARCH[tavily]: <query> runs Tavily keyless web search and SEARCH[tavily_extract]: <query or URL list> pulls full page text via Tavily Extract keyless (give it URLs to read whole pages) with the full loop and all tools, so keep iterating across rounds - web search is ALWAYS available and can never be turned off. In research mode a bare SEARCH widens into more engines; for anything beyond the fast set, name the key explicitly (SEARCH[google]: ...). ' +
+        'In a normal chat start with SEARCH[best]: <query> - it runs every keyless best engine at once (keenable, exa, firecrawl, tavily, wikipedia, ddg_ia, youtube ...). ' +
+        'If those results do not answer the query (missing detail, 0 results, off-topic), run the next round with OTHER categories or single engines that fit the query.');
     if (has('web_scrape')) lines.push('READ: <url> - scrape a page and read its full text (use on a promising result to dig deeper).');
     if (has('web_fetch')) lines.push('FETCH: <url> - fetch the raw content of a URL (useful for articles, APIs and files).');
     if (has('run_code')) lines.push('RUN CODE - you have a REAL sandboxed code interpreter. Output a fenced code block with language runpython (Python 3: print() to show output, top-level await works, numpy/pandas/matplotlib auto-load on import, pure-Python packages via import micropip; await micropip.install(\"pkg\"); the last matplotlib figure is auto-captured and shown to the user - but use matplotlib ONLY for computed data plots; to GENERATE an image/picture/illustration use the Content Generation Image Studio tools (fenced svg/cssart/canvasjs/pyart/ansi/braille blocks), and for charts/diagrams prefer the echarts/mermaid fenced blocks) or runjs (JavaScript: console.log() to show output, import npm packages from https://esm.sh/<package> e.g. import _ from \"https://esm.sh/lodash\", top-level await works). The code runs in a sandbox, the FULL output comes back to you, and you can run more code in your next turns to iterate, verify or fix errors.');
@@ -36973,10 +36973,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.5.0 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.5.2 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.5.0 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.5.2 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37166,6 +37166,23 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *       without a stored key (Nvidia uses the built-in key) - it used to be hidden,
  *       so adding a provider looked like it did nothing.
  *     - the trace thinking entry is labelled "Thinking" (no "round N").
+ * v3.5.1 - the live bubble shows the tool activity the way the base host does:
+ *     - one trace line per tool call with its argument - Search[standard]: <query>,
+ *       Scrape: <host>, Browse/Fetch/Web: <host>, then the indented result line
+ *       ("12 results - TinyFish 12", "read 2569 chars");
+ *     - the run header lines (calling mode, MFL/sandbox/lanes, turn N/M, model echo)
+ *       are no longer mirrored into the bubble;
+ *     - a raw JSON dump in the model text is hidden from the bubble;
+ *     - sources are collected with link + title + engine and the run returns them, so
+ *       the "Sources (N) - <engine>" panel renders under the answer.
+ * v3.5.2:
+ *     - 'best' category = the keyless direct engines (keenable, exa, firecrawl, tavily,
+ *       tavily_extract, ddg_ia, wikipedia, youtube, commons, openverse + the old
+ *       members); tinyfish moved to 'other' (it needs a free key now).
+ *     - the prompt says: in a normal chat start with SEARCH[best], then use other
+ *       categories / single engines when best does not answer the query.
+ *     - the Exa key bar is gone from Settings > Search Engines (keyless MCP); the
+ *       TinyFish key bar stays.
  *
  * DEDUP: one host app + one engine + one copy of each helper. Nothing from the
  * two donors is appended as a second loop or a second parser; every feature above
@@ -37179,7 +37196,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.5.0';
+  var VERSION = '3.5.2';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -37683,11 +37700,11 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
   // ------------------------------------------------------------------
   // tools: table-driven registry (DSH contract for built-ins AND plugins)
   // ------------------------------------------------------------------
-  function collectSource(link, title) {
+  function collectSource(link, title, source) {
     if (!link) return;
     try { sources[new URL(link).hostname] = true; } catch (e) {}
-    if (sourceLinks.length < 30 && !sourceLinks.some(function (s) { return s.link === link; })) {
-      sourceLinks.push({ link: link, title: title || '' });
+    if (sourceLinks.length < 10000 && !sourceLinks.some(function (s) { return s.link === link; })) {
+      sourceLinks.push({ link: link, title: title || '', source: source || 'web' });
     }
   }
   function sourceList() { return Object.keys(sources).slice(0, 30); }
@@ -37721,13 +37738,16 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         found.forEach(function (r) {
           if (!r || !r.link || seen[r.link]) return;
           seen[r.link] = true;
-          collectSource(r.link, r.title);
+          collectSource(r.link, r.title, r.source || '');
           if (linesOut.length < cfg.perSearch) {
             linesOut.push((linesOut.length + 1) + '. ' + (r.title || r.link) + ' (' + r.link + ')' +
               (r.snippet ? '\n   ' + clip(r.snippet, 260) : ''));
           }
         });
-        var first = '[SEARCH' + (a.engines && a.engines.length ? ' ' + a.engines.join(',') : '') + '] "' + a.query + '" -> ' + found.length + ' results';
+        var byEngine = {};
+        found.forEach(function (r) { var k = (r && r.source) || 'web'; byEngine[k] = (byEngine[k] || 0) + 1; });
+        var engSummary = Object.keys(byEngine).map(function (k) { return k + ' ' + byEngine[k]; }).join(', ');
+        var first = '[SEARCH' + (a.engines && a.engines.length ? ' ' + a.engines.join(',') : '') + '] "' + a.query + '" -> ' + found.length + ' results' + (engSummary ? ' (' + engSummary + ')' : '');
         log('search', first);
         return first + (linesOut.length ? '\n' + linesOut.join('\n') : '\nNo results. Change engine or wording.');
       }
@@ -38184,9 +38204,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     try { page = await window.scrapePageContent(url, mode === 'read' ? 'read' : mode); }
     catch (e) { return '[' + String(mode || 'read').toUpperCase() + '] ' + url + ' -> ERROR: ' + (e && e.message ? e.message : e); }
     var txt = page && page.ok ? String(page.text || '') : '';
-    collectSource(url, page && page.title);
+    collectSource(url, page && page.title, mode === 'read' ? 'read' : String(mode || 'read'));
     var body = txt ? (txt.length > cfg.pageChars ? txt.slice(0, cfg.pageChars) + '\n...[truncated]' : txt)
       : 'Could not open this page. Try another source.';
+    log('page', String(mode || 'read') + ' -> ' + (txt ? txt.length : 0) + ' chars');
     return '[' + String(mode || 'read').toUpperCase() + '] ' + url + (page && page.title ? ' (title: ' + page.title + ')' : '') + '\n' + body;
   }
   async function doVerify(claim) {
@@ -38519,8 +38540,11 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         lines.push('  - ' + cat + ' (' + ((typeof SEARCH_CATEGORY_NAMES !== 'undefined' && SEARCH_CATEGORY_NAMES[cat]) || cat) + '): ' + ks.join(', '));
       });
       if (!cats.length) return 'No search engine is enabled in Settings right now - do not write SEARCH lines.';
-      return 'SEARCH KEYS - SEARCH[key]: <query>. key = ONE engine or ONE category (a category runs every enabled engine in it). ' +
-        'Several separate SEARCH lines run IN PARALLEL: fan out with different keys (categories + single engines) and reworded queries.\n' + lines.join('\n');
+      return 'SEARCH KEYS - SEARCH[key]: <query>. key = ONE engine or ONE category (a category runs every enabled engine in it).\n' +
+        'DEFAULT in a normal chat: start with SEARCH[best]: <query> - it runs every keyless best engine at once (keenable, exa, firecrawl, tavily, wikipedia, ddg_ia, youtube ...). ' +
+        'If those results do not give what the query needs (missing detail, 0 results, off-topic), run the next round with OTHER categories or single engines that fit the query ' +
+        '(SEARCH[standard], SEARCH[social], SEARCH[privacy], SEARCH[productivity], SEARCH[other], or one engine such as SEARCH[reddit]: ...) and reword the query. ' +
+        'Several separate SEARCH lines run IN PARALLEL.\n' + lines.join('\n');
     } catch (e) { return ''; }
   }
   function protocolPrompt(c, textMode) {
@@ -39223,14 +39247,60 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
     }).join('');
     liveTrace('<div style="border:1px solid #334155;border-radius:10px;overflow:hidden;margin:6px 0"><div style="background:#1e293b;color:#e2e8f0;font-size:11px;padding:4px 10px;display:flex;justify-content:space-between"><span>MFL PLAN</span><span style="color:#94a3b8">' + done + ' of ' + items.length + ' complete</span></div><div style="background:#0f172a;padding:8px 12px">' + rows + '</div></div>');
   }
+  function liveHostOf(u) {
+    try { return new URL(String(u)).hostname.replace(/^www\./, ''); } catch (e) { return String(u || '').slice(0, 60); }
+  }
+  /* v3.5.1: one line per tool call in the base app's style -
+     Search[standard]: <query> | Scrape: host | Browse: host | Fetch: host | Web: host ... */
+  function liveToolLine(tool, args) {
+    if (!live || !live.traceEl) return;
+    try {
+      var name = String(tool || '').toLowerCase(), a = args || {};
+      var label = String((TOOLS[name] && TOOLS[name].tag) || name || 'TOOL');
+      var ic = 'fas fa-tools text-slate-400', arg = '';
+      if (name === 'search') {
+        var engs = (a.engines && a.engines.length) ? '[' + a.engines.join(', ') + ']' : '';
+        label = 'Search' + engs; arg = a.query || ''; ic = 'fas fa-search text-blue-500';
+      } else if (name === 'read') { label = 'Scrape'; arg = liveHostOf(a.url); ic = 'fas fa-spider text-purple-500'; }
+      else if (name === 'fetch') { label = 'Fetch'; arg = liveHostOf(a.url); ic = 'fas fa-download text-green-500'; }
+      else if (name === 'browse') { label = 'Browse'; arg = liveHostOf(a.url); ic = 'fas fa-compass text-cyan-500'; }
+      else if (name === 'web') { label = 'Web'; arg = liveHostOf(a.url); ic = 'fas fa-globe text-sky-500'; }
+      else if (name === 'browser') { label = 'Browser'; arg = liveHostOf(a.url); ic = 'fas fa-window-maximize text-indigo-500'; }
+      else if (name === 'screenshot') { label = 'Screenshot'; arg = liveHostOf(a.url); ic = 'fas fa-camera text-rose-500'; }
+      else {
+        arg = a.query || a.url || a.expr || a.text || a.command || a.code || a.claim || a.name || '';
+        if (typeof arg !== 'string') arg = JSON.stringify(arg);
+      }
+      liveTrace('<i class="' + ic + ' mr-1"></i><span class="font-medium">' + esc(label) + ':</span> ' + esc(clip(String(arg), 140)));
+    } catch (e) {}
+  }
+  /* v3.5.1: the indented result line under a search (base app style: "12 results - TinyFish 12") */
+  function liveSearchResult(x) {
+    try {
+      var m = String(x).match(/->\s*(\d+)\s+results(?:\s*\(([^)]*)\))?/i);
+      if (!m) return;
+      liveTrace('<span class="ml-4">' + esc(m[1]) + ' result' + (m[1] === '1' ? '' : 's') + (m[2] ? ' - ' + esc(m[2]) : '') + '</span>');
+    } catch (e) {}
+  }
   function liveLog(entry) {
     // every trace entry is mirrored into the live bubble (the host keeps it as msg.agentTrace)
     if (!live) return;
     try {
       var t = entry.type, x = String(entry.text == null ? '' : entry.text);
       if (t === 'plan') { if (entry.data) livePlan(entry.data); return; }
-      if (t === 'state' || t === 'model-error' || t === 'model-fallback' || t === 'render-error' || t === 'tool/start' || t === 'tool/end') return;
-      if (t === 'model/response' || t === 'turn/start' || t === 'turn/end') { liveTrace('<span style="opacity:.55">' + esc(x) + '</span>'); return; }
+      /* v3.5.1: the run header lines (calling mode, the MFL/sandbox/lanes line, turn N/M,
+         the per-turn model echo) are no longer mirrored into the bubble. */
+      if (t === 'state' || t === 'model-error' || t === 'model-fallback' || t === 'render-error' ||
+          t === 'run/start' || t === 'run/end' || t === 'mode/text' ||
+          t === 'turn/start' || t === 'turn/end' || t === 'model/response') return;
+      if (t === 'tool/start') { liveToolLine(entry.data && entry.data.tool, entry.data && entry.data.args); return; }
+      if (t === 'tool/end') return;
+      if (t === 'search') { liveSearchResult(x); return; }
+      if (t === 'page') {
+        var pm = x.match(/^(\w+)\s*->\s*(\d+)\s+chars/);
+        if (pm) liveTrace('<span class="ml-4">' + (pm[1] === 'read' ? 'read ' : '') + esc(pm[2]) + ' chars</span>');
+        return;
+      }
       if (t === 'budget') { liveTrace('<span class="ml-4 text-amber-500">' + esc(x) + '</span>'); return; }
       var ic = LIVE_ICON[t];
       if (ic) liveTrace('<i class="' + ic[0] + ' ' + ic[1] + ' mr-1"></i>' + esc(x.slice(0, 160)));
@@ -39246,7 +39316,9 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
      stays in the trace. Fenced code blocks are untouched. */
   function liveCleanText(text) {
     var lines = String(text == null ? '' : text).split('\n');
-    var out = [], inFence = false, inPlan = false, afterDir = false;
+    var out = [], inFence = false, inPlan = false, afterDir = false, jsonDepth = 0;
+    var _all = String(text == null ? '' : text);
+    var _depth = function (s) { var d = 0; for (var k = 0; k < s.length; k++) { var c = s.charAt(k); if (c === '{' || c === '[') d++; else if (c === '}' || c === ']') d--; } return d; };
     for (var i = 0; i < lines.length; i++) {
       var ln = lines[i];
       if (/^\s*(```|~~~)/.test(ln)) { inFence = !inFence; inPlan = false; afterDir = false; out.push(ln); continue; }
@@ -39259,6 +39331,15 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       if (DIRECTIVE_LEAK_RE.test(ln)) { afterDir = true; continue; }
       if (afterDir && /^\s*https?:\/\//i.test(ln)) { afterDir = false; continue; }
       afterDir = false;
+      /* v3.5.1: never show a raw JSON dump in the bubble (the model echoing the search
+         results back as {"title":..,"url":..,"snippet":..}). */
+      if (jsonDepth > 0) { jsonDepth += _depth(ln); if (jsonDepth < 0) jsonDepth = 0; continue; }
+      if (/^\s*"?(?:results|items|sources|data)"?\s*:\s*[\[\{]/i.test(ln) ||
+          (/^\s*[\{\[]\s*,?\s*$/.test(ln) && /"(?:title|url|link|snippet)"\s*:/.test(_all))) {
+        jsonDepth = _depth(ln); if (jsonDepth <= 0) jsonDepth = 1;
+        continue;
+      }
+      if (/^\s*"(?:title|url|link|snippet|source)"\s*:/.test(ln)) continue;
       out.push(ln);
     }
     return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -39636,9 +39717,8 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
             continue;
           }
           // v3.4.8: the bubble shows the tool activity (the directive lines are hidden)
-          liveBusy('running ' + kept.length + ' tool' + (kept.length === 1 ? '' : 's') + ': ' +
-            kept.slice(0, 4).map(function (c) { return (TOOLS[c.tool] && TOOLS[c.tool].tag) || c.tool; }).join(', ') +
-            (kept.length > 4 ? ' +' + (kept.length - 4) : ''));
+          /* v3.5.1: the per-call trace lines below carry the tool names and arguments */
+          liveBusy('running ' + kept.length + ' tool' + (kept.length === 1 ? '' : 's') + '...');
           (await runDirectives(kept)).forEach(function (o) { parts.push(clip(o, 1200)); });
           tools += kept.length;
           liveTools = tools; liveSteps++;
@@ -39797,7 +39877,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
         id: artifactId, t: now(), prompt: clip(promptText, 400), title: clip((plan[0] && plan[0].text) || promptText, 90),
         plan: plan, answer: clip(answer, 6000), verdict: verdict ? verdict.verdict : '',
         score: verdict && verdict.score != null ? verdict.score : null,
-        sources: sourceList(), turns: turn, toolRuns: tools, tokensSpent: budget.spent, costUsd: Math.round(costUsd * 100) / 100,
+        sources: sourceLinks.slice(), turns: turn, toolRuns: tools, tokensSpent: budget.spent, costUsd: Math.round(costUsd * 100) / 100,
         callingMode: textMode ? 'text' : 'native', zeroToolAnswer: zeroToolRefused, textSwitched: textSwitched,
         ms: now() - startedAt, agent: cfg.agent || null, stopReason: stopReason
       });

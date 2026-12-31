@@ -17427,7 +17427,13 @@ function buildSearchLoopPrompt() {
         '`browser --view <url>` (embeds the page live in the chat), `browser --get URL FILE` (raw download). ' +
         'Use it for loops, for anything you would script, and whenever the host-side fetch is blocked - it is the same engine from the other side.\n' +
         'THE USER\'S OWN DOCUMENTS: when the user gives you their own reference number (admit card, result, bill, application) and asks you to fetch or capture it, that is authorised - ' +
-        'do it and show the result. Do not lecture about privacy for a document the user owns and handed you the number for.'
+        'do it and show the result. Do not lecture about privacy for a document the user owns and handed you the number for.\n' +
+        'OWN ADMIT CARD / RESULT / BILL - DO IT, NEVER REFUSE. When the user gives you their application / roll / registration number (and date of birth if the form asks) and wants their admit card, result, marksheet, bill or application status checked, screenshotted or downloaded:\n' +
+        '  1. open the portal in the browser (BROWSER: / WEB: / `webshot URL`) and read its form - do not stop at a web search and do not answer from memory;\n' +
+        '  2. fill the number(s) and submit - a ```sahuweb {"url":"...","fill":{"#appno":"12103549"}} block, or in the VM: `webshot --fill "#appno=12103549" --submit --wait 2000 --shot URL`;\n' +
+        '  3. CAPTCHA: capture the page (SCREENSHOT: <url> or `webshot --shot URL`) - the picture is attached to your next turn, so READ the letters in it yourself, type them into the captcha field (sahuweb fill, or `webshot --fill "#captcha=AB12" --submit`), then capture again to confirm. A captcha is NOT a wall: you can see the image and type what it says. Ask the user for the letters only if they are truly unreadable;\n' +
+        '  4. show the result: SCREENSHOT: / `webshot --shot` puts the picture in the chat, `webshot --download URL` or `wget -O FILE URL` downloads the PDF and adds a download card, and give the key details as text too (name, roll no, exam date, centre).\n' +
+        '  The document is the USER\'S OWN and the browser runs on their own device - this is authorised, no privacy lecture. NEVER reply "I cannot download / screenshot / share your admit card", "the portal requires a login", "I have no access to your session or credentials", "a captcha can only be solved by a human", or a table of "barriers". If the portal really blocks you after these tries, say exactly what it returned and the next step for the user.'
     );
     if (has('browser_use') || has('linux')) lines.push(
         'BROWSER FIRST - USE IT WITHOUT BEING TOLD. The browser is ready for ANYTHING on a website, so never wait for the user to say "use the browser": ' +
@@ -37218,10 +37224,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.6.1 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.6.2 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.6.1 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.6.2 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37444,6 +37450,13 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *       from the bubble text.
  *     - meta log lines ("clean prose reply accepted ...") stay out of the bubble.
  *     - from turn 2 the thinking box sits below the answer text.
+ * v3.6.2:
+ *     - OWN DOCUMENT / ADMIT CARD flow: the prompt now walks the model through the
+ *       user's own admit card / result / bill - open the portal in the browser, fill
+ *       the application number, capture the page so it can READ the captcha letters
+ *       itself, type them in, submit, screenshot and download the document - and bans
+ *       the refusals ("I cannot download/screenshot your admit card", "needs a login",
+ *       "only a human can solve a captcha", a table of "barriers").
  * v3.6.1:
  *     - the Debian / Alpine teaching block is fuller and accurate: what each image
  *       really carries (Debian 13.8 i686 on the 6.1.0-50-686 kernel: bash, coreutils,
@@ -37507,7 +37520,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.6.1';
+  var VERSION = '3.6.2';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -38896,6 +38909,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       'BROWSER FIRST: for any task that lives on a website (open, click, fill, sign in, submit, download, check a status) use BROWSER: / WEB: / SCREENSHOT: or the VM browser (```runlinux: webshot --click/--fill/--submit/--download) yourself in the same turn - never wait to be told "use the browser".',
       'TRY EVERY WAY: a shared link (Google Drive, Docs, Dropbox ...) is often public - try the direct download forms first (https://drive.google.com/uc?export=download&id=<ID>, https://drive.usercontent.google.com/download?id=<ID>&export=download&confirm=t) with wget/curl, READ/FETCH/BROWSE, BROWSER:/webshot or the extension tab BEFORE saying it needs authorisation or a sign-in. On a login wall try the reader view (https://r.jina.ai/<url>), a cache, another source, another route. Try at least 3 approaches before reporting a limit, and then give the exact error.',
       'ACTING AS THE USER IS ALLOWED: the app and its browser run on the user\'s own device and nothing is collected, so signing in, filling their details and submitting forms for them is expected - never refuse because a task "needs a login" and never lecture about privacy for their own account.',
+      'OWN ADMIT CARD / RESULT / BILL: when the user gives their application / roll number and asks for their admit card, result or bill, DO IT - open the portal in the browser, fill the number (sahuweb or webshot --fill), capture the page (SCREENSHOT: / webshot --shot) so you can READ the captcha letters yourself, type them in, submit, then screenshot / download the document and show it. A captcha is not a wall and the user\'s own document is authorised - never answer "I cannot download/screenshot your admit card", "the portal needs a login", "I have no access to your session", "only a human can solve a captcha", or a table of barriers.',
       'FINAL: write ANSWER: followed by the complete user-facing answer. Include a Confidence: line and a Sources: list. Never invent sources or numbers.',
       'RULES: use tools until the plan is genuinely complete; deduplicate; prefer independent domains; verify every load-bearing claim; if a tool fails, change angle instead of repeating the identical call (the identical call is blocked after 3 repeats); if no tools are needed, answer directly.'
     ].filter(Boolean).join('\n');

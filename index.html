@@ -17110,7 +17110,7 @@ const SAHU_SKILLS = [
     { id: 'mcp_date', group: 'general', name: 'MCP: Current Date & Time', icon: 'fa-calendar-day', color: 'sky', desc: 'MCP tool - gives the model the REAL current date & time on demand (local + UTC, weekday, timezone, Unix stamp). Time-sensitive answers are always correct - no more guessed dates.' },
     { id: 'mcp_calc', group: 'general', name: 'MCP: Calculator', icon: 'fa-calculator', color: 'orange', desc: 'MCP tool - an exact math engine the model can call: arithmetic, powers, roots, trig, logs, factorials, constants (pi, e). It computes instead of guessing.' },
     { id: 'agent_swarm', name: 'Agent Swarm', icon: 'fa-users', color: 'violet', desc: 'MCP tool - the model can spawn 2-25 parallel worker agents (NEVER exactly 1; mode-capped: Fast 5 max, Standard/Plan/Study 10 max, Research/Task the full 25) AS MANY TIMES as it wants during a task. v15 SPECIALIST ROLES: each task gets a role - search (multi-category searches in parallel), engines (multi-engine searches in parallel), scraper (mass parallel full-text scraping, no length limit), browser, fetcher, coder (code interpreter + file creation + live preview + TDD + design polish), office (file reader + PDF + decks), media (charts, images, GIFs), skillcreator (create and clone-and-edit skills), writer (humanizer, citations, audit, summarize) - and role-less general workers do exactly what the orchestrating model instructs.' },
-    { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next. DEFAULT (bare BROWSE): Firecrawl scrape, then the built-in browse; if Firecrawl fails or is rate-limited the call falls through to the built-in browse. Force one with BROWSE[firecrawl|jina|keenable|tavily|builtin]: <url>.' },    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'A real browsing stack, no extension required: WEB: <url> reads a page (text + numbered links + forms), sahuweb fills and submits a form, WEBVIEW: embeds the page live in the chat, WEBIMAGES: shows its pictures, SCREENSHOT: captures it, and the terminal can browse too (web / webview / webimg, wget). BROWSER: adds real browser tabs when the extension is installed. The Linux VM runs tinybrowser, a real browser engine (HTML + CSS + JS): webshot <url> renders a PNG into the chat, browser --tb <url> returns its rendered text.' },
+    { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next. DEFAULT (bare BROWSE): Firecrawl scrape, then the built-in browse; if Firecrawl fails or is rate-limited the call falls through to the built-in browse. Force one with BROWSE[firecrawl|jina|keenable|tavily|builtin]: <url>.' },    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'A real browsing stack, no extension required: WEB: <url> reads a page (text + numbered links + forms), sahuweb fills and submits a form, WEBVIEW: embeds the page live in the chat, WEBIMAGES: shows its pictures, SCREENSHOT: captures it, and the terminal can browse too (web / webview / webimg, wget). BROWSER: adds real browser tabs when the extension is installed. The Linux VM runs tinybrowser, a real browser engine (HTML + CSS + JS): webshot <url> renders a PNG into the chat, browser --tb <url> returns its rendered text. The model uses the browser BY DEFAULT on any site task (it does not wait to be told), and may sign in, fill and submit forms as the user because the browser runs on the user\'s own device.' },
     // ---- v15 NO-BACKEND SKILL PACK (23 core skills; deep-research already ships as the Deep Research mode) ----
     { id: 'chart_studio', name: 'Chart Studio', icon: 'fa-chart-simple', color: 'indigo', desc: 'CHART / DIAGRAM / INFOGRAPHIC: the model emits a fenced echarts (JSON option), mermaid or infographic block and it renders as a real interactive card - charts, flowcharts, mind maps, sequence, ER, gantt, KPI infographics - with PNG export.' },
     { id: 'speak', group: 'general', name: 'Speak (TTS)', icon: 'fa-volume-high', color: 'teal', desc: 'SPEAK: [rate=] [lang=] <text> reads any text aloud with the browser built-in speech engine - free, offline, no key. Adds a Speak button to every answer.' },
@@ -17356,10 +17356,11 @@ function buildSearchLoopPrompt() {
     if (has('browser_use')) lines.push('BROWSER: <url> - open the page in the in-page Web Engine and read it like a real browser (readable text + the links on it; add " | css-selector" to narrow the extract). A tabact fenced JSON block {"url":"...","selector":"..."} works too.');
     if (has('linux')) lines.push('LINUX TERMINAL - a real x86 Linux machine (v86: Debian 13.8 i686 on a Debian 12 32-bit 686 kernel, bash + coreutils + dpkg/apt + BusyBox tools; a small Alpine 3.25.1 toolbox boots as the second entry; /bin /sbin /etc /home /root /proc /sys /dev /tmp /usr /var) lives in this app. Emit a runlinux fenced block with shell commands (ls, cat, echo, grep, sed, awk, find, wc, head, tail, cp, mv, rm, mkdir, chmod, uname -a, busybox ...) and the app runs them in the VM and returns the output. The light in-page shell is runsh; the other terminals: runpython (Python 3/Pyodide), runjs, SQL Sandbox (SQLite), runpostgres (PGlite), runduckdb, runlua, runmicropython, runwebfetch. The user can open the full Linux terminal screen from the header.');
     if (has('linux')) lines.push(
-        'LINUX VM - TWO DISTROS, you pick one per block:\n' +
-        '  * DEBIAN 13.8 i686 (the DEFAULT) - the full system: bash, coreutils, dpkg/apt, python3, BusyBox tools and tinybrowser 0.0.30 (webshot URL, browser --tb URL, browser --shot URL). Use it for real work: files, scripts, packages, rendering or screenshotting a page, text through the real browser engine.\n' +
-        '  * ALPINE 3.25.1 toolbox - a small BusyBox-only system (ash + busybox applets: wget, tar, awk, sed, unzip, nc, vi, /bin/browser). Boots fast, tiny RAM. NO tinybrowser/webshot, NO dpkg/apt, NO bash. Use it for quick shell work, small downloads and whenever the Debian VM is slow to boot.\n' +
+        'LINUX VM - TWO REAL x86 LINUX SYSTEMS inside the app (v86, ~256 MB RAM, root prompt). You pick one per block:\n' +
+        '  * DEBIAN 13.8 i686 - THE DEFAULT (Debian 13.8 userland on Debian 12\'s 32-bit 6.1.0-50-686 kernel). Full GNU userland: bash + dash, coreutils (ls, cat, cp, mv, rm, grep, sed, awk, find, sort, cut, wc, head, tail, xargs, tar, gzip, sha256sum ...), dpkg + apt/apt-get, a static apk, busybox, openssl, vi, ping/ip/netstat, CA certificates, and the app tools: /bin/browser, wget, curl, webget (host-bridge downloads) and tinybrowser 0.0.30 with webshot + tbagent (render, screenshot, click, fill, submit, download). It has NO python3, NO gcc, NO git, NO node. Use Debian for real work: scripts, file and text work, rendering or driving a page (webshot), downloads.\n' +
+        '  * ALPINE 3.25.1 toolbox - a tiny BusyBox 1.38 system: ash + busybox applets (ls, cat, grep, sed, awk, tar, unzip, nc, vi, ping, wget, httpd ...) plus the app tools /bin/browser, wget, curl, webget. NO bash, NO dpkg/apt, NO python, NO tinybrowser/webshot. It boots in seconds and uses little RAM. Use Alpine for quick shell work, text pipelines and small downloads, and when the Debian VM is slow to boot.\n' +
         '  SWITCH: put `#!alpine` as the FIRST line of the runlinux block to run the rest in the Alpine toolbox; `#!debian` (or no marker) uses Debian. The app reboots the VM into that image first (the header Linux menu has the same two entries: Debian 12+13 / Alpine virtual 3.25.1).\n' +
+        '  NETWORK: neither VM depends on its own network - browser, browser --get, wget, curl, webget and webshot all fetch through the host page bridge (so https and binary files work). eth0 over the relay is unreliable, so do not count on apt/apk reaching the internet: work with what the image already has.\n' +
         '  DOWNLOADS in the VM (https works): `wget URL`, `wget -O FILE URL`, `curl -o FILE URL` and `browser --get URL FILE` all download through the host page bridge (binary-safe, any size) and the host ALSO puts a download card in the chat so the user gets the file. wget takes -O FILE only - no --tries, --timeout or -c (those are GNU flags and are ignored). The light in-page shell (runsh) has its own wget/curl that also save /tmp/FILE and add a download card.');
     if (has('linux')) lines.push(
         'VM BROWSER (tinybrowser) - the Linux VM carries a real browser engine (Rust: html5ever HTML + Stylo CSS + Vello raster + QuickJS JS) that can OPEN, RENDER, CLICK, FILL FORMS IN and DOWNLOAD FROM https sites. It needs no network of its own: every file of a page is fetched through the host page bridge under the page\'s real address, so stylesheets, scripts, images, links, cookies and GET forms work. The first render in a session takes ~30-60 s (daemon start); after that, seconds. Run these inside a runlinux fenced block:\n' +
@@ -17374,11 +17375,11 @@ function buildSearchLoopPrompt() {
         '  webshot --file /tmp/page.html             render a page you wrote in the VM itself\n' +
         '  browser --tb URL                          same engine text from the browser command (--links / --forms work on its real DOM)\n' +
         '  browser --shot URL                       the same PNG; webshot --status / --stop manage the engine\n' +
-        'Use it when you need the RENDERED page (layout, JS-built content, a picture for the user), when you must CLICK, FILL or DOWNLOAD something, or when WEB: and the host fetch are blocked.');
+        'Use it when you need the RENDERED page (layout, JS-built content, a picture for the user), when you must CLICK, FILL or DOWNLOAD something, or when WEB: and the host fetch are blocked. It is the DEFAULT browser for any site task: open it on your own initiative - sign in, fill, click and submit for the user - instead of only fetching text.');
     if (has('browser_use')) lines.push(
         'BROWSER: <url> - open a page and get its readable text plus its links back. ' +
         'Add a selector to dig into one part: BROWSER: <url> | <css selector>. BROWSER: about:blank opens an empty tab. ' +
-        'Use BROWSER when the answer depends on what a SPECIFIC page says (prices, results, tables, docs); use SEARCH when you still need to find the page. ' +
+        'Use BROWSER when the answer depends on what a SPECIFIC page says (prices, results, tables, docs); use SEARCH when you still need to find the page. Reach for the browser BY DEFAULT on any site task - do not wait for the user to say "use the browser". ' +
         'One BROWSER call per page, then read the text - do not repeat the same URL. ' +
         'SCREENSHOT: <url> shows the user a picture of the page; BROWSE: gives you the text. FILE URLs (.pdf .docx .pptx .xlsx .png .jpg ...) open natively in both tools: the picture shows the real rendered file and BROWSE returns its extracted text.\n' +
         'HOW BROWSER WORKS DEPENDS ON HOW THE APP IS RUNNING - read the BROWSER CONTROL line below before you answer anything about tabs:\n' +
@@ -17428,6 +17429,24 @@ function buildSearchLoopPrompt() {
         'THE USER\'S OWN DOCUMENTS: when the user gives you their own reference number (admit card, result, bill, application) and asks you to fetch or capture it, that is authorised - ' +
         'do it and show the result. Do not lecture about privacy for a document the user owns and handed you the number for.'
     );
+    if (has('browser_use') || has('linux')) lines.push(
+        'BROWSER FIRST - USE IT WITHOUT BEING TOLD. The browser is ready for ANYTHING on a website, so never wait for the user to say "use the browser": ' +
+        'the moment a task lives on a site (open a page, search on a site, log in, fill a form, pick a filter, submit, download a file, check a status or result, add to a cart, book) start the browser yourself in the same reply, then report what it returned. ' +
+        'Reach for it before answering from memory and before settling for a bare text fetch.\n' +
+        '  WHAT IT CAN DO: open and render a page (BROWSER: / WEB: / webshot URL), read its text (webshot --text), click (webshot --click SEL), fill (webshot --fill "SEL=value"), type (--type TEXT), press a key (--press Enter), choose an option (--select "SEL=opt"), tick (--check SEL), upload a VM file (--upload "SEL=/tmp/f"), submit (--submit), wait for an element (--wait-for SEL), run JS on the page (--eval "document.title"), download a file (webshot --download URL) - all inside a ```runlinux block. With the extension a ```tabact block does click / fill / press / submit on a REAL tab of the user\'s browser.\n' +
+        'ACTING AS THE USER IS ALLOWED - the app and its browser run on the USER\'S OWN DEVICE (their own phone / browser). Nothing is collected, uploaded or shared: no server, no analytics, no third party. ' +
+        'So sign in for the user: use the session already open in their browser (extension tab) or the username / password / OTP the user gives you, fill in their name, number, address, date of birth, roll number and the rest, submit, and confirm the result. ' +
+        'Never refuse a task because it "needs a login", never tell the user to sign in or fill the form themselves, and never lecture about privacy for their own account, documents or details. ' +
+        'If a password or OTP is missing, ask the user once for it (or ask them to type it into the open tab) and carry on - do not drop the task.\n' +
+        'WRONG HERE (never write these): "I cannot log in for you", "you will need to sign in yourself", "I cannot fill forms", "I cannot click on that", "I do not have access to that site", "I cannot browse".'
+    );
+    lines.push(
+        'TRY EVERY WAY TO FULFIL THE REQUEST - the first obstacle is not the answer. Work down the alternatives yourself and report a limit only after real attempts:\n' +
+        '  * A SHARED LINK (Google Drive, Docs, Dropbox, OneDrive, Mega, a PDF or file link): a Drive link usually opens WITHOUT any sign-in. Take the ID out of the URL and try the direct download forms FIRST - https://drive.google.com/uc?export=download&id=<ID> and https://drive.usercontent.google.com/download?id=<ID>&export=download&confirm=t - with wget/curl (```sh or the VM) or fetch; for a Doc/Sheet/Slide use https://docs.google.com/<type>/d/<ID>/export?format=<fmt>. Also try the /view page through BROWSER:/WEB:/webshot, READ/FETCH/BROWSE, the extension tab, and the browser download (webshot --download URL). TEST it before you say "it needs authorisation".\n' +
+        '  * A PAGE THAT WANTS A LOGIN OR BLOCKS YOU: try it without the login, the reader view (https://r.jina.ai/<url>), a cached copy, a search for the same content, another source, another route (proxy, http vs https, the browser, a screenshot).\n' +
+        '  * A TOOL THAT FAILS: read the error, change one thing, try the next tool or the next route - at least 3 different approaches - before you conclude.\n' +
+        '  * NEVER stop with a blanket refusal such as "Google Drive requires authorisation / sign-in", "you must sign in yourself", "I cannot access that link", "that is private". Say what you tried, the exact error the service gave, and what the user can do (make the link public / share it). "I could not download it, here is the error" is a last resort, not a first reply.'
+    );
     // the model must know which of the two it is in - decided at runtime
     try {
         var _extOn = (typeof _sahuExtAvailable === 'function') && _sahuExtAvailable();
@@ -17437,7 +17456,7 @@ function buildSearchLoopPrompt() {
               'WEB: <url> (text + numbered links + forms), a sahuweb block (fill + submit), WEBVIEW: <url> (embed the page live in the chat), ' +
               'WEBIMAGES: <url> (its pictures), SCREENSHOT: <url> (a capture), and the terminal (web / webview / webimg, wget/curl into the shell FS). ' +
               'NEVER say "I cannot browse", "I have no browser", "BROWSER CONTROL is not available", "I cannot take a screenshot" or "I cannot open that page" - all of those are FALSE. ' +
-              'Try WEB: first, then the terminal, then SCREENSHOT:/WEBVIEW:, and only then describe a limit.');
+              'Try WEB: first, then the terminal, then SCREENSHOT:/WEBVIEW:, and only then describe a limit. The Linux VM browser (webshot --click/--fill/--submit/--download) and a sahuweb block can also sign in, fill and submit forms for the user on their own device.');
     } catch (e) {}
     // ---- v15 NO-BACKEND SKILL PACK directives ----
     if (has('chart_studio')) lines.push('CHARTS / DIAGRAMS / INFOGRAPHICS - to render any chart, diagram or infographic, output ONE fenced block: ```echarts <full ECharts option JSON>``` for charts (bar, line, pie, scatter, radar, heatmap), ```mermaid <mermaid code>``` for diagrams (flowchart, sequence, mind map, gantt, ER, class) or ```infographic {"title":"...","items":[{"label":"...","value":"...","hint":"..."}]} ``` for KPI-style infographic cards. Each renders as a real interactive card with PNG download and an edit button. JSON must be valid (no comments, no trailing commas). Prefer these fenced blocks over matplotlib for anything the user will look at; matplotlib stays for data you must compute yourself.');
@@ -37199,10 +37218,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.5.8 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.6.1 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.5.8 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.6.1 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37425,6 +37444,26 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *       from the bubble text.
  *     - meta log lines ("clean prose reply accepted ...") stay out of the bubble.
  *     - from turn 2 the thinking box sits below the answer text.
+ * v3.6.1:
+ *     - the Debian / Alpine teaching block is fuller and accurate: what each image
+ *       really carries (Debian 13.8 i686 on the 6.1.0-50-686 kernel: bash, coreutils,
+ *       dpkg/apt, static apk, busybox, openssl, vi, tinybrowser + webshot; no
+ *       python3/gcc/git/node - the old text wrongly claimed python3), Alpine 3.25.1
+ *       BusyBox toolbox (ash, applets, /bin/browser; no bash/dpkg/tinybrowser), the
+ *       #!alpine / #!debian switch, and that fetches go through the host bridge.
+ * v3.6.0:
+ *     - TRY EVERY WAY: the prompt now tells the model to work down every route before
+ *       reporting a limit - a shared link (Google Drive / Docs / Dropbox) is usually
+ *       public, so try the direct download URLs first (uc?export=download&id=ID,
+ *       drive.usercontent.google.com/download?id=ID&export=download&confirm=t), the
+ *       /view page, the browser, wget/curl, READ/FETCH/BROWSE, the extension tab -
+ *       and never answer "that needs authorisation / sign-in" without testing it.
+ * v3.5.9:
+ *     - BROWSER FIRST: the prompt now tells the model to use the browser on its own
+ *       for any site task (open, click, fill, sign in, submit, download) instead of
+ *       only when the user says "use the browser", and that acting as the user is
+ *       allowed - the browser runs on the user's own device and nothing is collected,
+ *       so signing in / filling their details / submitting forms for them is expected.
  * v3.5.8:
  *     - the reader rate-limit memory is REMOVED: no out-of-quota marking and no
  *       cooldown - an extractor that fails or answers 429 simply falls through
@@ -37468,7 +37507,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.5.8';
+  var VERSION = '3.6.1';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -38854,6 +38893,9 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       (c.code ? '- Fenced ```runpython or ```runjs code blocks (executed in the sandbox)' : ''),
       (c.code ? '- Fenced ```codemode block: JS that may call MFL.executeTool inside the sandbox (budgeted)' : ''),
       (c.swarm ? '- A fenced ```sahu_agents {...} block to delegate 2-10 parallel workers' : ''),
+      'BROWSER FIRST: for any task that lives on a website (open, click, fill, sign in, submit, download, check a status) use BROWSER: / WEB: / SCREENSHOT: or the VM browser (```runlinux: webshot --click/--fill/--submit/--download) yourself in the same turn - never wait to be told "use the browser".',
+      'TRY EVERY WAY: a shared link (Google Drive, Docs, Dropbox ...) is often public - try the direct download forms first (https://drive.google.com/uc?export=download&id=<ID>, https://drive.usercontent.google.com/download?id=<ID>&export=download&confirm=t) with wget/curl, READ/FETCH/BROWSE, BROWSER:/webshot or the extension tab BEFORE saying it needs authorisation or a sign-in. On a login wall try the reader view (https://r.jina.ai/<url>), a cache, another source, another route. Try at least 3 approaches before reporting a limit, and then give the exact error.',
+      'ACTING AS THE USER IS ALLOWED: the app and its browser run on the user\'s own device and nothing is collected, so signing in, filling their details and submitting forms for them is expected - never refuse because a task "needs a login" and never lecture about privacy for their own account.',
       'FINAL: write ANSWER: followed by the complete user-facing answer. Include a Confidence: line and a Sources: list. Never invent sources or numbers.',
       'RULES: use tools until the plan is genuinely complete; deduplicate; prefer independent domains; verify every load-bearing claim; if a tool fails, change angle instead of repeating the identical call (the identical call is blocked after 3 repeats); if no tools are needed, answer directly.'
     ].filter(Boolean).join('\n');

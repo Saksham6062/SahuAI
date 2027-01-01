@@ -17110,7 +17110,7 @@ const SAHU_SKILLS = [
     { id: 'mcp_date', group: 'general', name: 'MCP: Current Date & Time', icon: 'fa-calendar-day', color: 'sky', desc: 'MCP tool - gives the model the REAL current date & time on demand (local + UTC, weekday, timezone, Unix stamp). Time-sensitive answers are always correct - no more guessed dates.' },
     { id: 'mcp_calc', group: 'general', name: 'MCP: Calculator', icon: 'fa-calculator', color: 'orange', desc: 'MCP tool - an exact math engine the model can call: arithmetic, powers, roots, trig, logs, factorials, constants (pi, e). It computes instead of guessing.' },
     { id: 'agent_swarm', name: 'Agent Swarm', icon: 'fa-users', color: 'violet', desc: 'MCP tool - the model can spawn 2-25 parallel worker agents (NEVER exactly 1; mode-capped: Fast 5 max, Standard/Plan/Study 10 max, Research/Task the full 25) AS MANY TIMES as it wants during a task. v15 SPECIALIST ROLES: each task gets a role - search (multi-category searches in parallel), engines (multi-engine searches in parallel), scraper (mass parallel full-text scraping, no length limit), browser, fetcher, coder (code interpreter + file creation + live preview + TDD + design polish), office (file reader + PDF + decks), media (charts, images, GIFs), skillcreator (create and clone-and-edit skills), writer (humanizer, citations, audit, summarize) - and role-less general workers do exactly what the orchestrating model instructs.' },
-    { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next. DEFAULT (bare BROWSE): Firecrawl scrape, then the built-in browse; if Firecrawl fails or is rate-limited the call falls through to the built-in browse. Force one with BROWSE[firecrawl|jina|keenable|tavily|builtin]: <url>.' },    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'A real browsing stack, no extension required: WEB: <url> reads a page (text + numbered links + forms), sahuweb fills and submits a form, WEBVIEW: embeds the page live in the chat, WEBIMAGES: shows its pictures, SCREENSHOT: captures it, and the terminal can browse too (web / webview / webimg, wget). BROWSER: adds real browser tabs when the extension is installed. The Linux VM runs tinybrowser, a real browser engine (HTML + CSS + JS): webshot <url> renders a PNG into the chat, browser --tb <url> returns its rendered text. The model uses the browser BY DEFAULT on any site task (it does not wait to be told), and may sign in, fill and submit forms as the user because the browser runs on the user\'s own device.' },
+    { id: 'web_browse', group: 'webbrowser', name: 'Web Browsing', icon: 'fa-compass',  color: 'cyan',   desc: 'Browses a page like a person: skims the content and picks up links to follow next. DEFAULT (bare BROWSE): Firecrawl scrape, then the built-in browse; if Firecrawl fails or is rate-limited the call falls through to the built-in browse. Force one with BROWSE[firecrawl|jina|keenable|tavily|builtin]: <url>.' },    { id: 'browser_use', group: 'webbrowser', name: 'Browser Use', icon: 'fa-window-maximize', color: 'sky', desc: 'A real browser stack, no extension required. The Linux VM runs tinybrowser 0.0.30 - a real browser engine (html5ever HTML + Stylo CSS + Vello raster + QuickJS JS) that opens, renders, clicks, fills and downloads: webshot <url> renders the page to a PNG in the chat (--text, --html, --width/--height, --full, --wait), webshot --click "sel" clicks a link/button, --fill "sel=value" fills an input, --type, --press Enter, --select, --check, --upload, --submit submits a form, --wait-for, --eval "js" runs JavaScript on the page, --download URL downloads a file (download card), --file renders a local file; browser --tb <url> gives the engine text, browser --shot <url> a PNG. Host tools: WEB: <url> (page text + numbered links + forms), a sahuweb block (fill + submit), WEBVIEW: <url> (live embed), WEBIMAGES: <url>, SCREENSHOT: <url>, and BROWSER: / tabact on a real tab when the extension is installed. For heavy-JS sites use Firecrawl scrape (READ[firecrawl]: <url> / BROWSE[firecrawl]: <url>) - it renders JavaScript server-side and works better than a text browser. The model uses the browser BY DEFAULT on any site task (it does not wait to be told) and may sign in, fill and submit forms as the user because the browser runs on the user\'s own device.' },
     // ---- v15 NO-BACKEND SKILL PACK (23 core skills; deep-research already ships as the Deep Research mode) ----
     { id: 'chart_studio', name: 'Chart Studio', icon: 'fa-chart-simple', color: 'indigo', desc: 'CHART / DIAGRAM / INFOGRAPHIC: the model emits a fenced echarts (JSON option), mermaid or infographic block and it renders as a real interactive card - charts, flowcharts, mind maps, sequence, ER, gantt, KPI infographics - with PNG export.' },
     { id: 'speak', group: 'general', name: 'Speak (TTS)', icon: 'fa-volume-high', color: 'teal', desc: 'SPEAK: [rate=] [lang=] <text> reads any text aloud with the browser built-in speech engine - free, offline, no key. Adds a Speak button to every answer.' },
@@ -17391,7 +17391,7 @@ function buildSearchLoopPrompt() {
         '  webshot --file /tmp/page.html             render a page you wrote in the VM itself\n' +
         '  browser --tb URL                          same engine text from the browser command (--links / --forms work on its real DOM)\n' +
         '  browser --shot URL                       the same PNG; webshot --status / --stop manage the engine\n' +
-        'Use it when you need the RENDERED page (layout, JS-built content, a picture for the user), when you must CLICK, FILL or DOWNLOAD something, or when WEB: and the host fetch are blocked. It is the DEFAULT browser for any site task: open it on your own initiative - sign in, fill, click and submit for the user - instead of only fetching text.');
+        'Use it when you need the RENDERED page (layout, JS-built content, a picture for the user), when you must CLICK, FILL or DOWNLOAD something, or when WEB: and the host fetch are blocked. It is the DEFAULT browser for any site task: open it on your own initiative - sign in, fill, click and submit for the user - instead of only fetching text. For a HEAVY-JS site (SPA, app UI, infinite scroll) use Firecrawl scrape first - READ[firecrawl]: <url> or BROWSE[firecrawl]: <url> renders the JavaScript on their side and returns clean markdown, which works better than a text browser - then use webshot when you must see or click the page.');
     if (has('browser_use')) lines.push(
         'BROWSER: <url> - open a page and get its readable text plus its links back. ' +
         'Add a selector to dig into one part: BROWSER: <url> | <css selector>. BROWSER: about:blank opens an empty tab. ' +
@@ -17421,12 +17421,14 @@ function buildSearchLoopPrompt() {
         '  7. BROWSER: / tabact              only when BROWSER CONTROL is ACTIVE\n' +
         'DO NOT REFUSE - these phrases are wrong here and must not appear: "I cannot browse the web", "I do not have a browser", "BROWSER CONTROL is not available", ' +
         '"I cannot take screenshots", "I cannot access that page", "I cannot fill forms". If a tool fails, say what the tool returned and try the next rung.\n' +
-        'CAPTCHA / LOGIN - do the rest first, then work the CAPTCHA:\n' +
-        '  1. fetch and read the page (WEB: or browser --shot) so you know which fields exist;\n' +
-        '  2. capture it: SCREENSHOT: <url> or `browser --shot <url>` - the picture is ATTACHED TO YOUR NEXT TURN, so you actually see it;\n' +
-        '  3. read the characters in that image yourself and put them in the form with a sahuweb block, together with the other fields;\n' +
-        '  4. capture again to confirm it went through. If the characters are unreadable, ask the user for them - do not give up on the task.\n' +
-        '  You cannot type a password you were never given; you can read a picture you were shown.\n' +
+        'CAPTCHA, PUZZLE VERIFICATION AND SIGN-IN - YOU DO IT YOURSELF:\n' +
+        '  1. read the page first (WEB: or `webshot --text <url>`) so you know the fields (username / application number / password / captcha box);\n' +
+        '  2. capture it: SCREENSHOT: <url> or `webshot --shot <url>` - the picture is ATTACHED TO YOUR NEXT TURN, so you SEE the captcha image;\n' +
+        '  3. READ the captcha letters/numbers in that image yourself and type them into the captcha field (a sahuweb block, or `webshot --fill "#captcha=AB12" --submit`), together with the login fields - the user\'s own username, password, application number or OTP is authorised;\n' +
+        '  4. PUZZLE-BASED VERIFICATION (image grid "select all traffic lights", slider drag, rotate, "click the arrow"): you can solve that too - look at the screenshot, then act on the page: click the tiles (sahuweb click, `webshot --click "sel"`), drag the slider (`webshot --eval "..."`, a tabact block), then capture again and repeat until the check passes;\n' +
+        '  5. capture again to confirm it went through; if the image is genuinely unreadable, capture a fresh one and try again - ask the user ONLY as a last resort.\n' +
+        '  SIGN IN / SIGN UP explicitly when the task needs it: fill the username, password and OTP yourself and submit - do not tell the user "you need to sign in yourself" and do not stop at the login page. You cannot type a password you were never given; you can read a picture you were shown, and you can solve a captcha or a puzzle on the user\'s own device.\n' +
+        '  NEVER report a captcha or sign-in as a failure or a barrier ("I cannot solve a captcha", "only a human can solve it", "the portal requires a login", "I have no access to your session") - try the steps above first.\n' +
         'LINUX VM SHELL - what actually works:\n' +
         '  wget in the VM is the app\'s own wrapper (/usr/local/bin/wget): it downloads through the host page bridge, so https and binary files work. ' +
         'It takes -O FILE (also -o FILE) and a URL only - --tries, --timeout, -c, --keep-session-cookies and the other GNU wget flags are ignored, not honoured. ' +
@@ -17447,7 +17449,7 @@ function buildSearchLoopPrompt() {
         'OWN ADMIT CARD / RESULT / BILL - DO IT, NEVER REFUSE. When the user gives you their application / roll / registration number (and date of birth if the form asks) and wants their admit card, result, marksheet, bill or application status checked, screenshotted or downloaded:\n' +
         '  1. open the portal in the browser (BROWSER: / WEB: / `webshot URL`) and read its form - do not stop at a web search and do not answer from memory;\n' +
         '  2. fill the number(s) and submit - a ```sahuweb {"url":"...","fill":{"#appno":"12103549"}} block, or in the VM: `webshot --fill "#appno=12103549" --submit --wait 2000 --shot URL`;\n' +
-        '  3. CAPTCHA: capture the page (SCREENSHOT: <url> or `webshot --shot URL`) - the picture is attached to your next turn, so READ the letters in it yourself, type them into the captcha field (sahuweb fill, or `webshot --fill "#captcha=AB12" --submit`), then capture again to confirm. A captcha is NOT a wall: you can see the image and type what it says. Ask the user for the letters only if they are truly unreadable;\n' +
+        '  3. CAPTCHA / PUZZLE VERIFICATION: capture the page (SCREENSHOT: <url> or `webshot --shot URL`) - the picture is attached to your next turn, so READ the letters in it yourself, type them into the captcha field (sahuweb fill, or `webshot --fill "#captcha=AB12" --submit`), and for a puzzle (image grid, slider drag, rotate) click the right tiles / drag the slider yourself (webshot --click, webshot --eval, tabact) - then capture again to confirm. A captcha is NOT a wall: you can see the image, type what it says and solve the puzzle. Ask the user for the letters only if they are truly unreadable;\n' +
         '  4. show the result: SCREENSHOT: / `webshot --shot` puts the picture in the chat, `webshot --download URL` or `wget -O FILE URL` downloads the PDF and adds a download card, and give the key details as text too (name, roll no, exam date, centre).\n' +
         '  The document is the USER\'S OWN and the browser runs on their own device - this is authorised, no privacy lecture. NEVER reply "I cannot download / screenshot / share your admit card", "the portal requires a login", "I have no access to your session or credentials", "a captcha can only be solved by a human", or a table of "barriers". If the portal really blocks you after these tries, say exactly what it returned and the next step for the user.'
     );
@@ -19317,7 +19319,7 @@ if (!hasTools && !_sahuNudged && typeof _sahuUnparsedToolIntent === 'function' &
                 convo.push({ role: 'user', content: '[DO IT] You refused a task the user asked for, but you have the tools to do it. Emit the tool line(s) now instead of explaining a barrier:\n' +
                     '  1. open the page in the browser: BROWSER: <url> or WEB: <url>, or a ```runlinux block with webshot --text <url> (add --shot for a picture);\n' +
                     '  2. fill the user\'s number and submit: a ```sahuweb {"url":"...","fill":{"#field":"12103549"}} block, or in the VM webshot --fill \"#field=12103549\" --submit --wait 2000 --shot <url>;\n' +
-                    '  3. CAPTCHA: capture the page (SCREENSHOT: <url> or webshot --shot <url>) - the image is attached to your next turn, so READ the letters yourself and type them in (sahuweb fill / webshot --fill \"#captcha=AB12\" --submit), then capture again;\n' +
+                    '  3. CAPTCHA / PUZZLE: capture the page (SCREENSHOT: <url> or webshot --shot <url>) - the image is attached to your next turn, so READ the letters yourself and type them in (sahuweb fill / webshot --fill \"#captcha=AB12\" --submit); for a puzzle check (image grid, slider drag, rotate) click the right tiles or drag the slider (webshot --click / webshot --eval / tabact), then capture again;\n' +
                     '  4. when the document shows: screenshot it (SCREENSHOT: / webshot --shot) and/or download it (webshot --download <url>), then give the user the picture / file and the key details.\n' +
                     'It is the user\'s own document and the browser runs on their own device - this is authorised. If the portal really blocks you after these tries, say exactly what it returned (HTTP status, the page text) and the next step for the user.' });
                 continue;
@@ -37257,10 +37259,10 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 })();
 
 </script>
-<!-- Manthan Fusion Loop (MFL-3) v3.6.3 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
+<!-- Manthan Fusion Loop (MFL-3) v3.6.5 : nine-engine merge + v3.3.1 report parity + the Manthan_v3_comparison.pdf fixes (one-call clean-prose greeting, no ANSWER:/CALC: prefix leak, raw tool command never shown as the answer, verifier skipped only for claim-free conversational replies), hardcoded API keys removed, one engine block. v3.4.0 adds the three features the apex4 and Sim4 loops had: stall escalation (STALL at 4 no-fresh rounds, stop 'stalled' at 5), the guardian_blocked stop after 3 all-rejected turns, and the directive-leak strip on the final answer. -->
 <script id="manthan-fusion-loop">
 /*
- * Manthan Fusion Loop (MFL-3) v3.6.3 — nine-engine merge + report feature parity, in-host edition.
+ * Manthan Fusion Loop (MFL-3) v3.6.5 — nine-engine merge + report feature parity, in-host edition.
  *
  * BASE: MFL-3 v3.1.0 (the seven-engine merge: MFL-3 v3.0.0 + apexloop v1/v2 +
  * helix v1/v2 + the MFL-1/MFL-2 lineage). Everything v3.1.0 provides is kept:
@@ -37483,6 +37485,18 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
  *       from the bubble text.
  *     - meta log lines ("clean prose reply accepted ...") stay out of the bubble.
  *     - from turn 2 the thinking box sits below the answer text.
+ * v3.6.5:
+ *     - the Browser Use skill card now describes tinybrowser as the real browser it
+ *       is (webshot render / --click / --fill / --type / --press / --select / --check /
+ *       --upload / --submit / --wait-for / --eval / --download, browser --tb), and the
+ *       prompt says to use Firecrawl scrape (READ[firecrawl] / BROWSE[firecrawl]) for
+ *       heavy-JS sites - it renders JavaScript server-side and beats a text browser.
+ * v3.6.4:
+ *     - CAPTCHA / PUZZLE / SIGN-IN: the prompt now tells the model it can solve the
+ *       captcha itself (screenshot -> read the letters -> fill them), solve puzzle
+ *       verification (image grid, slider drag, rotate) by clicking / dragging, and
+ *       sign in or sign up explicitly with the user's own credentials - and never
+ *       report a captcha or sign-in as a failure or barrier.
  * v3.6.3:
  *     - REFUSAL NUDGE in the chat loop: when the model ends a turn with a refusal
  *       ("I cannot log in", "I cannot solve the captcha", "requires your login
@@ -37561,7 +37575,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
 (function () {
   'use strict';
 
-  var VERSION = '3.6.3';
+  var VERSION = '3.6.5';
   var LS_MEM = 'manthan_fusion_memory_v3';
   var LS_MEM_OLD = ['manthan_fusion_memory_v2', 'manthan_fusion_memory_v1'];
   var LS_CFG = 'manthan_fusion_config_v3';
@@ -38951,6 +38965,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
       'TRY EVERY WAY: a shared link (Google Drive, Docs, Dropbox ...) is often public - try the direct download forms first (https://drive.google.com/uc?export=download&id=<ID>, https://drive.usercontent.google.com/download?id=<ID>&export=download&confirm=t) with wget/curl, READ/FETCH/BROWSE, BROWSER:/webshot or the extension tab BEFORE saying it needs authorisation or a sign-in. On a login wall try the reader view (https://r.jina.ai/<url>), a cache, another source, another route. Try at least 3 approaches before reporting a limit, and then give the exact error.',
       'ACTING AS THE USER IS ALLOWED: the app and its browser run on the user\'s own device and nothing is collected, so signing in, filling their details and submitting forms for them is expected - never refuse because a task "needs a login" and never lecture about privacy for their own account.',
       'OWN ADMIT CARD / RESULT / BILL: when the user gives their application / roll number and asks for their admit card, result or bill, DO IT - open the portal in the browser, fill the number (sahuweb or webshot --fill), capture the page (SCREENSHOT: / webshot --shot) so you can READ the captcha letters yourself, type them in, submit, then screenshot / download the document and show it. A captcha is not a wall and the user\'s own document is authorised - never answer "I cannot download/screenshot your admit card", "the portal needs a login", "I have no access to your session", "only a human can solve a captcha", or a table of barriers.',
+      'CAPTCHA / PUZZLE / SIGN-IN: you can solve them yourself - screenshot the page (webshot --shot / SCREENSHOT:), read the captcha letters from the attached image and fill them (sahuweb, webshot --fill), solve puzzle checks (image grid, slider drag, rotate) by clicking the tiles / dragging the slider (webshot --click, webshot --eval, tabact), and sign in or sign up with the user\'s own username / password / OTP when the task needs it. Never report a captcha or sign-in as a failure or barrier and never tell the user to do it themselves.',
       'FINAL: write ANSWER: followed by the complete user-facing answer. Include a Confidence: line and a Sources: list. Never invent sources or numbers.',
       'RULES: use tools until the plan is genuinely complete; deduplicate; prefer independent domains; verify every load-bearing claim; if a tool fails, change angle instead of repeating the identical call (the identical call is blocked after 3 repeats); if no tools are needed, answer directly.'
     ].filter(Boolean).join('\n');
@@ -40123,7 +40138,7 @@ body.mode-search-ui #inputBox #dynamicActionBtn {
               messages.push({ role: 'user', content: '[DO IT] You refused a task the user asked for, but you have the tools to do it. Emit the tool line(s) now instead of explaining a barrier:\n' +
                 '  1. open the page in the browser: BROWSER: <url> or WEB: <url>, or a ```runlinux block with webshot --text <url> (add --shot for a picture);\n' +
                 '  2. fill the user\'s number and submit: a ```sahuweb {"url":"...","fill":{"#field":"12103549"}} block, or in the VM webshot --fill \"#field=12103549\" --submit --wait 2000 --shot <url>;\n' +
-                '  3. CAPTCHA: capture the page (SCREENSHOT: <url> or webshot --shot <url>) - the image is attached to your next turn, so READ the letters yourself and type them in (sahuweb fill / webshot --fill \"#captcha=AB12\" --submit), then capture again;\n' +
+                '  3. CAPTCHA / PUZZLE: capture the page (SCREENSHOT: <url> or webshot --shot <url>) - the image is attached to your next turn, so READ the letters yourself and type them in (sahuweb fill / webshot --fill \"#captcha=AB12\" --submit); for a puzzle check (image grid, slider drag, rotate) click the right tiles or drag the slider (webshot --click / webshot --eval / tabact), then capture again;\n' +
                 '  4. when the document shows: screenshot it (SCREENSHOT: / webshot --shot) and/or download it (webshot --download <url>), then give the user the picture / file and the key details.\n' +
                 'It is the user\'s own document and the browser runs on their own device - this is authorised. If the portal really blocks you after these tries, say exactly what it returned (HTTP status, the page text) and the next step for the user.' });
               continue;
